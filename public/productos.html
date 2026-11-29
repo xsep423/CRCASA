@@ -32,9 +32,10 @@
     // Productos: el capturista consulta; el administrador da de alta y edita.
     // La existencia solo cambia con ventas (resta) y compras a proveedores (suma).
     (async () => {
-      const [clasif, provs] = await Promise.all([
+      const [clasif, provs, sat] = await Promise.all([
         API.get('/clasificaciones'),
         ES_ADMIN() ? API.get('/proveedores') : Promise.resolve([]),
+        API.get('/sat/catalogos'),
       ]);
       Catalogo({
         contenedor: '#catalogo', endpoint: '/productos', id: 'id_producto', nombre: 'producto', textoNuevo: 'Nuevo producto',
@@ -62,6 +63,12 @@
             opciones: clasif.map((c) => [c.id_clasificacion, c.nombre]) },
           { campo: 'id_proveedor', etiqueta: 'Proveedor principal', tipo: 'select', col: 4,
             opciones: provs.map((p) => [p.id_proveedor, p.nombre]) },
+          { seccion: 'Datos para la factura',
+            ayuda: 'Cada producto lleva en el CFDI su clave del catálogo del SAT. Búscala en <a href="http://pys.sat.gob.mx/PyS/catPyS.aspx" target="_blank" rel="noopener">el buscador del SAT</a>; si no existe, se usa 01010101.' },
+          { campo: 'clave_sat', etiqueta: 'Clave de producto SAT', col: 6, maximo: 8, patron: '\\d{8}', porDefecto: '01010101',
+            sugerencias: sat.claves_producto.map((c) => [c.clave, c.nombre]) },
+          { campo: 'clave_unidad', etiqueta: 'Unidad SAT', tipo: 'select', requerido: true, col: 6, porDefecto: 'H87',
+            opciones: Object.entries(sat.unidades).map(([k, v]) => [k, `${k} · ${v}`]) },
         ],
         puedeEditar: () => ES_ADMIN(),
         puedeEliminar: () => ES_ADMIN(),

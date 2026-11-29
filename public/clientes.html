@@ -20,29 +20,66 @@
     requerirSesion();
     // CLIENTES = a quienes vendemos. No usan el sistema.
     // El porcentaje de descuento (fidelidad) solo lo asigna el administrador.
-    Catalogo({
-      contenedor: '#catalogo', endpoint: '/clientes', id: 'id_cliente', nombre: 'cliente', textoNuevo: 'Nuevo cliente',
-      placeholder: 'Código, nombre o teléfono',
-      columnas: [
-        { campo: 'codigo', titulo: 'Código', formato: (v) => `<code>${esc(v)}</code>` },
-        { campo: 'nombre', titulo: 'Nombre / razón social' },
-        { campo: 'telefono', titulo: 'Teléfono' },
-        { campo: 'rfc', titulo: 'RFC' },
-        { campo: 'porcentaje_descuento', titulo: 'Descuento asignado', clase: 'text-end',
-          formato: (v) => `<span class="badge text-bg-${Number(v) > 0 ? 'success' : 'light'}">${Number(v)}%</span>` },
-      ],
-      campos: [
-        { campo: 'codigo', etiqueta: 'Código', soloAlCrear: true, ayuda: 'Déjalo vacío para generarlo (C-0001, C-0002...)' },
-        { campo: 'nombre', etiqueta: 'Nombre o razón social', requerido: true },
-        { campo: 'telefono', etiqueta: 'Teléfono' },
-        { campo: 'email', etiqueta: 'Correo', tipo: 'email' },
-        { campo: 'rfc', etiqueta: 'RFC (para factura)' },
-        { campo: 'porcentaje_descuento', etiqueta: 'Porcentaje de descuento', tipo: 'number', paso: '0.5', min: 0, soloAdmin: true, porDefecto: 0 },
-        { campo: 'direccion', etiqueta: 'Dirección', col: 12 },
-      ],
-      puedeEditar: (c) => c.codigo !== 'PG',
-      puedeEliminar: (c) => ES_ADMIN() && c.codigo !== 'PG',
-    });
+    // Los datos fiscales se copian de la Constancia de Situación Fiscal del cliente: con ellos se le factura sin volver a pedirlos.
+    (async () => {
+      const cat = await API.get('/sat/catalogos');
+      const REG = Object.fromEntries(cat.regimenes.map((r) => [r.clave, r]));
+      const USOS = cat.usos;
+      // Solo los regímenes del tipo de persona del RFC y los usos que el SAT permite para ese régimen
+      function filtrar(form) {
+        const rfc = form.rfc.value.trim().toUpperCase();
+        const persona = rfc.length === 12 ? 'moral' : rfc.length === 13 ? 'fisica' : null;
+        [...form.regimen_fiscal.options].forEach((o) => {
+          if (!o.value) return;
+          o.hidden = persona ? !REG[o.value][persona] : false;
+        });
+        if (form.regimen_fiscal.selectedOptions[0]?.hidden) form.regimen_fiscal.value = '';
+        const reg = form.regimen_fiscal.value;
+        [...form.uso_cfdi.options].forEach((o) => {
+          if (!o.value) return;
+          o.hidden = reg ? !USOS.find((u) => u.clave === o.value).regimenes.includes(reg) : false;
+        });
+        if (form.uso_cfdi.selectedOptions[0]?.hidden) form.uso_cfdi.value = '';
+        if (reg && !form.uso_cfdi.value) form.uso_cfdi.value = USOS.find((u) => u.clave === 'G03').regimenes.includes(reg) ? 'G03' : 'S01';
+      }
+      Catalogo({
+        contenedor: '#catalogo', endpoint: '/clientes', id: 'id_cliente', nombre: 'cliente', textoNuevo: 'Nuevo cliente',
+        placeholder: 'Código, nombre, teléfono o RFC',
+        columnas: [
+          { campo: 'codigo', titulo: 'Código', formato: (v) => `<code>${esc(v)}</code>` },
+          { campo: 'nombre', titulo: 'Nombre' },
+          { campo: 'telefono', titulo: 'Teléfono' },
+          { campo: 'rfc', titulo: 'Datos fiscales', formato: (v, c) => c.codigo === 'PG' ? '<small class="text-muted">Va en la factura global</small>'
+            : c.regimen_fiscal ? `<span class="badge text-bg-success" title="${esc(c.razon_social)} · régimen ${c.regimen_fiscal} · C.P. ${c.codigo_postal_fiscal}"><i class="bi bi-check2"></i> ${esc(v)}</span>`
+            : v ? `<span class="badge text-bg-warning" title="Falta régimen y C.P. fiscal">${esc(v)} · incompletos</span>` : '<small class="text-muted">—</small>' },
+          { campo: 'porcentaje_descuento', titulo: 'Descuento asignado', clase: 'text-end',
+            formato: (v) => `<span class="badge text-bg-${Number(v) > 0 ? 'success' : 'light'}">${Number(v)}%</span>` },
+        ],
+        campos: [
+          { campo: 'codigo', etiqueta: 'Código', soloAlCrear: true, ayuda: 'Déjalo vacío para generarlo (C-0001, C-0002...)', col: 4 },
+          { campo: 'nombre', etiqueta: 'Nombre (como lo conocemos)', requerido: true, col: 8 },
+          { campo: 'telefono', etiqueta: 'Teléfono', col: 4 },
+          { campo: 'email', etiqueta: 'Correo (ahí se le manda su factura)', tipo: 'email', col: 4 },
+          { campo: 'porcentaje_descuento', etiqueta: 'Descuento', tipo: 'number', paso: '0.5', min: 0, soloAdmin: true, porDefecto: 0, col: 4 },
+          { campo: 'direccion', etiqueta: 'Dirección de entrega', col: 12 },
+          { seccion: 'Datos fiscales para factura (opcionales)',
+            ayuda: 'Cópialos de la Constancia de Situación Fiscal del cliente. El SAT compara RFC, nombre, régimen y C.P. con su padrón: si uno no coincide, la factura no se timbra.' },
+          { campo: 'rfc', etiqueta: 'RFC', col: 4, maximo: 13, mayusculas: true, ayuda: '12 caracteres empresa, 13 persona' },
+          { campo: 'razon_social', etiqueta: 'Nombre o razón social (exacto, sin "S.A. de C.V.")', col: 8, mayusculas: true },
+          { campo: 'regimen_fiscal', etiqueta: 'Régimen fiscal', tipo: 'select', col: 6,
+            opciones: cat.regimenes.map((r) => [r.clave, `${r.clave} · ${r.nombre}`]) },
+          { campo: 'codigo_postal_fiscal', etiqueta: 'C.P. del domicilio fiscal', col: 3, maximo: 5, patron: '\\d{5}' },
+          { campo: 'uso_cfdi', etiqueta: 'Uso de CFDI', tipo: 'select', col: 3, opciones: USOS.map((u) => [u.clave, `${u.clave} · ${u.nombre}`]) },
+        ],
+        alAbrir: (form) => {
+          filtrar(form);
+          form.rfc.addEventListener('input', () => filtrar(form));
+          form.regimen_fiscal.addEventListener('change', () => filtrar(form));
+        },
+        puedeEditar: (c) => c.codigo !== 'PG',
+        puedeEliminar: (c) => ES_ADMIN() && c.codigo !== 'PG',
+      });
+    })().catch(avisarError);
   </script>
 </body>
 </html>

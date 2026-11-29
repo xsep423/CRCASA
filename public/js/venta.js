@@ -244,7 +244,7 @@ $('btn-abrir-caja').addEventListener('click', () => abrirCaja());
 async function registrarVenta() {
   if (estado.caja && !estado.caja.abierta) { abrirCaja(); return; }
   try {
-    const body = { ...cuerpo(), metodo_pago: $('metodo').value, tipo_entrega: $('entrega').value };
+    const body = { ...cuerpo(), ...formaDePago($('metodo').value), tipo_entrega: $('entrega').value };
     if (body.metodo_pago === 'efectivo' && $('pago-con').value) body.pago_con = Number($('pago-con').value);
     let idVenta;
     if (estado.idCotizacion) {

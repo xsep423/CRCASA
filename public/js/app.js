@@ -68,6 +68,7 @@ const MENU = [
   { href: '/panel.html', texto: 'Panel', icono: 'speedometer2', roles: A },
   { href: '/compras.html', texto: 'Compras', icono: 'truck', roles: A, grupo: true },
   { href: '/proveedores.html', texto: 'Proveedores', icono: 'building', roles: A, grupo: true },
+  { href: '/facturacion.html', texto: 'Facturación', icono: 'file-earmark-ruled', roles: A, grupo: true },
   { href: '/reportes.html', texto: 'Reportes', icono: 'bar-chart', roles: A, grupo: true },
   { href: '/bitacora.html', texto: 'Bitácora', icono: 'journal-text', roles: A, grupo: true },
   { href: '/usuarios.html', texto: 'Usuarios', icono: 'person-gear', roles: ['soporte'], grupo: true },
@@ -322,10 +323,21 @@ function avisar(mensaje, tipo = 'success') {
 }
 const avisarError = (err) => avisar(err.message || String(err), 'danger');
 
+// "tarjeta:debito" -> { metodo_pago: 'tarjeta', tipo_tarjeta: 'debito' }. Para la factura, el SAT distingue
+// tarjeta de crédito (forma de pago 04) y de débito (28).
+function formaDePago(valor) {
+  const [metodo_pago, tipo_tarjeta] = String(valor).split(':');
+  return tipo_tarjeta ? { metodo_pago, tipo_tarjeta } : { metodo_pago };
+}
+const textoPago = (v) => v.metodo_pago === 'tarjeta'
+  ? `Tarjeta${v.tipo_tarjeta ? ` de ${v.tipo_tarjeta === 'credito' ? 'crédito' : 'débito'}` : ''}`
+  : { efectivo: 'Efectivo', transferencia: 'Transferencia' }[v.metodo_pago] || v.metodo_pago;
+
 // ---------- Catálogo genérico (tabla + formulario en modal) ----------
 // Se usa en clientes, productos, proveedores, usuarios y clasificaciones.
 //   columnas: [{ campo, titulo, formato(valor, fila), clase }]
-//   campos:   [{ campo, etiqueta, tipo, opciones:[[valor,texto]], requerido, soloAdmin, soloAlCrear, ayuda, col }]
+//   campos:   [{ campo, etiqueta, tipo, opciones:[[valor,texto]], sugerencias:[[valor,texto]], requerido, soloAdmin, soloAlCrear, ayuda, col }]
+//             { seccion: 'Título', ayuda } dibuja un subtítulo dentro del formulario
 function Catalogo(cfg) {
   const cont = document.querySelector(cfg.contenedor);
   const idModal = `modal-${cfg.endpoint.replace(/\W/g, '')}`;
@@ -356,6 +368,9 @@ function Catalogo(cfg) {
   const form = modalEl.querySelector('form');
 
   function campoHTML(f, valor) {
+    if (f.seccion) {
+      return `<div class="col-12 mt-3"><h6 class="border-bottom pb-1 mb-1">${f.seccion}</h6>${f.ayuda ? `<div class="form-text mt-0">${f.ayuda}</div>` : ''}</div>`;
+    }
     const deshabilitado = (f.soloAdmin && !ES_ADMIN()) || (f.soloAlCrear && editando) ? 'disabled' : '';
     const req = f.requerido ? 'required' : '';
     const v = esc(valor ?? f.porDefecto ?? '');
@@ -365,7 +380,10 @@ function Catalogo(cfg) {
         .map(([val, txt]) => `<option value="${esc(val)}" ${String(val) === String(valor ?? f.porDefecto ?? '') ? 'selected' : ''}>${esc(txt)}</option>`).join('');
       input = `<select class="form-select" name="${f.campo}" ${req} ${deshabilitado}>${f.requerido ? '' : '<option value="">—</option>'}${ops}</select>`;
     } else {
-      input = `<input class="form-control" name="${f.campo}" type="${f.tipo || 'text'}" value="${v}" ${f.paso ? `step="${f.paso}"` : ''} ${req} ${deshabilitado} ${f.min !== undefined ? `min="${f.min}"` : ''}>`;
+      const lista = f.sugerencias ? `lista-${f.campo}` : '';
+      input = `<input class="form-control ${f.mayusculas ? 'text-uppercase' : ''}" name="${f.campo}" type="${f.tipo || 'text'}" value="${v}" ${f.paso ? `step="${f.paso}"` : ''} ${req} ${deshabilitado}
+        ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.maximo ? `maxlength="${f.maximo}"` : ''} ${f.patron ? `pattern="${f.patron}"` : ''} ${lista ? `list="${lista}"` : ''}>`
+        + (lista ? `<datalist id="${lista}">${f.sugerencias.map(([val, txt]) => `<option value="${esc(val)}">${esc(txt)}</option>`).join('')}</datalist>` : '');
     }
     const ayuda = (f.soloAlCrear && editando) ? '' : (f.ayuda || (f.soloAdmin && !ES_ADMIN() ? 'Solo el administrador puede cambiar este dato' : ''));
     return `<div class="col-md-${f.col || 6}"><label class="form-label">${f.etiqueta}${f.requerido ? ' *' : ''}</label>${input}
@@ -377,6 +395,7 @@ function Catalogo(cfg) {
     modalEl.querySelector('.modal-title').textContent = fila ? `Editar ${cfg.nombre}` : `Nuevo ${cfg.nombre}`;
     const campos = cfg.campos.filter((f) => !(f.soloEditar && !fila) && !(f.ocultarAlEditar && fila));
     modalEl.querySelector('.campos').innerHTML = campos.map((f) => campoHTML(f, fila ? fila[f.campo] : undefined)).join('');
+    cfg.alAbrir?.(form, fila);
     modal.show();
     setTimeout(() => form.querySelector('input:not([disabled]),select:not([disabled])')?.focus(), 300);
   }

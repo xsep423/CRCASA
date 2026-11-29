@@ -9,6 +9,7 @@ const clientes = require('../controllers/clientes.controller');
 const { clasificaciones, proveedores } = require('../controllers/catalogos.controller');
 const cotizaciones = require('../controllers/cotizaciones.controller');
 const ventas = require('../controllers/ventas.controller');
+const facturas = require('../controllers/facturas.controller');
 const compras = require('../controllers/compras.controller');
 const admin = require('../controllers/admin.controller');
 const cortes = require('../controllers/cortes.controller');
@@ -83,6 +84,16 @@ router.post('/ventas/:id/solicitud-factura', todos, m(ventas.solicitarFactura));
 router.get('/ventas/:id/factura', todos, m(ventas.factura));
 router.post('/ventas/:id/factura/timbrar', todos, m(ventas.timbrarFactura));
 router.get('/ventas/:id/factura/:formato', todos, m(ventas.archivoFactura));
+router.post('/ventas/:id/factura/cancelar', soloAdmin, m(ventas.cancelarFactura));
+
+// Facturación: catálogos del SAT, facturas emitidas y factura global (público en general)
+router.get('/sat/catalogos', todos, m(facturas.catalogos));
+router.get('/facturas', soloAdmin, m(facturas.listar));
+router.get('/facturas/global', soloAdmin, m(facturas.listarGlobales));
+router.get('/facturas/global/previa', soloAdmin, m(facturas.previaGlobal));
+router.post('/facturas/global', soloAdmin, m(facturas.emitirGlobal));
+router.post('/facturas/global/:id/cancelar', soloAdmin, m(facturas.cancelarGlobal));
+router.get('/facturas/global/:id/:formato', soloAdmin, m(facturas.archivoGlobal));
 router.post('/ventas/:id/cancelar', soloAdmin, m(ventas.cancelar));
 
 // ---------- Compras a proveedores (suman existencia) ----------

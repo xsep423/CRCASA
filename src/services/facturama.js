@@ -6,6 +6,7 @@
 //   FACTURAMA_USUARIO, FACTURAMA_PASSWORD  cuenta gratuita de sandbox (dev.facturama.mx)
 //   FACTURAMA_URL                          por defecto https://apisandbox.facturama.mx
 const { HttpError } = require('../utils/http');
+const sat = require('./sat');
 
 const SANDBOX = 'https://apisandbox.facturama.mx';
 
@@ -52,34 +53,36 @@ async function llamar(metodo, ruta, cuerpo) {
   return data;
 }
 
-// Claves del SAT para la forma de pago (catálogo c_FormaPago)
-const FORMA_PAGO = { efectivo: '01', transferencia: '03', tarjeta: '04' };
 const r2 = (n) => Math.round(n * 100) / 100;
 const r6 = (n) => Math.round(n * 1e6) / 1e6;
 
-// Arma el CFDI de ingreso a partir de una venta. Los precios de mostrador YA incluyen IVA,
-// así que se desglosa: base = importe / 1.16 y el IVA es el 16 % de la base.
+// Impuesto de una partida: IVA trasladado 16 % sobre la base (importe menos descuento)
+function conIva(item, base) {
+  const iva = r2(base * 0.16);
+  return { ...item, TaxObject: '02', Taxes: [{ Name: 'IVA', Rate: 0.16, Base: base, Total: iva, IsRetention: false }], Total: r2(base + iva) };
+}
+
+// Arma el CFDI de ingreso de UNA venta. Los precios de mostrador YA incluyen IVA, así que se desglosa:
+// valor unitario = precio / 1.16. El descuento del cliente va en el atributo Descuento de cada concepto,
+// como lo pide el Anexo 20, para que el cliente vea en su factura el precio de lista y su descuento.
 function armarCfdi({ venta, solicitud, emisor }) {
-  const factor = 1 - Number(venta.porcentaje_descuento) / 100;
+  const pct = Number(venta.porcentaje_descuento) / 100;
   const items = venta.partidas.map((p) => {
-    const conIva = Number(p.importe) * factor;
     const cantidad = Number(p.cantidad);
-    const precio = r6(conIva / 1.16 / cantidad);
+    const precio = r6(Number(p.precio_unitario) / 1.16);
     const subtotal = r2(precio * cantidad);
-    const iva = r2(subtotal * 0.16);
-    return {
-      ProductCode: '01010101', // "No existe en el catálogo": en producción cada producto llevaría su clave del SAT
+    const descuento = r2(subtotal * pct);
+    return conIva({
+      ProductCode: p.clave_sat || '01010101',
       IdentificationNumber: p.codigo,
       Description: p.nombre,
-      Unit: 'Pieza',
-      UnitCode: 'H87',
+      Unit: sat.UNIDADES[p.clave_unidad] || 'Pieza',
+      UnitCode: p.clave_unidad || 'H87',
       UnitPrice: precio,
       Quantity: cantidad,
       Subtotal: subtotal,
-      TaxObject: '02',
-      Taxes: [{ Name: 'IVA', Rate: 0.16, Base: subtotal, Total: iva, IsRetention: false }],
-      Total: r2(subtotal + iva),
-    };
+      ...(descuento > 0 ? { Discount: descuento } : {}),
+    }, r2(subtotal - descuento));
   });
   return {
     NameId: '1',
@@ -87,8 +90,8 @@ function armarCfdi({ venta, solicitud, emisor }) {
     Currency: 'MXN',
     Serie: 'V',
     Folio: String(venta.folio),
-    PaymentForm: FORMA_PAGO[venta.metodo_pago] || '01',
-    PaymentMethod: 'PUE',
+    PaymentForm: sat.formaPago(venta),
+    PaymentMethod: 'PUE', // pagada en una sola exhibición en el mostrador
     ExpeditionPlace: emisor.cp,
     Exportation: '01',
     Observations: `Venta folio ${venta.folio} · CFDI de PRUEBA sin validez fiscal`,
@@ -101,6 +104,38 @@ function armarCfdi({ venta, solicitud, emisor }) {
       TaxZipCode: solicitud.codigo_postal,
     },
     Items: items,
+  };
+}
+
+// CFDI GLOBAL de las ventas al público en general (regla 2.7.1.21 de la RMF y guía de llenado del SAT):
+// receptor genérico XAXX010101000 "PUBLICO EN GENERAL", régimen 616, uso S01, C.P. = lugar de expedición;
+// un concepto por ticket con clave 01010101, unidad ACT, cantidad 1, descripción "Venta" y el folio del ticket.
+// Forma de pago: la que liquidó la mayor parte del periodo.
+function armarGlobal({ global, ventas, emisor }) {
+  const porForma = {};
+  for (const v of ventas) { const f = sat.formaPago(v); porForma[f] = (porForma[f] || 0) + Number(v.total); }
+  const forma = Object.entries(porForma).sort((a, b) => b[1] - a[1])[0][0];
+  return {
+    NameId: '1',
+    CfdiType: 'I',
+    Currency: 'MXN',
+    Serie: 'G',
+    Folio: String(global.folio),
+    PaymentForm: forma,
+    PaymentMethod: 'PUE',
+    ExpeditionPlace: emisor.cp,
+    Exportation: '01',
+    GlobalInformation: { Periodicity: global.periodicidad, Months: global.meses, Year: String(global.anio) },
+    Observations: 'Factura global de PRUEBA sin validez fiscal',
+    Issuer: { Rfc: emisor.rfc, Name: emisor.nombre, FiscalRegime: emisor.regimen },
+    Receiver: { Rfc: sat.RFC_PUBLICO, Name: sat.NOMBRE_PUBLICO, CfdiUse: 'S01', FiscalRegime: '616', TaxZipCode: emisor.cp },
+    Items: ventas.map((v) => {
+      const base = r2(Number(v.total) / 1.16);
+      return conIva({
+        ProductCode: '01010101', IdentificationNumber: String(v.folio), Description: 'Venta',
+        UnitCode: 'ACT', UnitPrice: base, Quantity: 1, Subtotal: base,
+      }, base);
+    }),
   };
 }
 
@@ -118,4 +153,15 @@ async function descargar(formato, idPac) {
   return Buffer.from(r.Content, 'base64');
 }
 
-module.exports = { armarCfdi, timbrar, descargar, FORMA_PAGO };
+// Cancelación ante el SAT. motivo 01 requiere el UUID del CFDI que lo sustituye.
+// Respuesta: canceled (cancelado), pending/requested (en espera de que el receptor acepte) o active (no se pudo).
+async function cancelar(idPac, motivo, uuidSustituto) {
+  const q = new URLSearchParams({ motive: motivo });
+  if (motivo === '01') q.set('uuidReplacement', uuidSustituto);
+  const r = await llamar('DELETE', `/api-lite/cfdis/${encodeURIComponent(idPac)}?${q}`);
+  const estado = String((r && (r.Status || r.CancelationStatus)) || '').toLowerCase();
+  if (estado === 'active') throw new HttpError(409, `El SAT no permitió cancelar: ${(r && r.Message) || 'el CFDI tiene documentos relacionados'}`);
+  return { estado: estado === 'canceled' ? 'cancelada' : 'en_proceso', mensaje: r && r.Message };
+}
+
+module.exports = { armarCfdi, armarGlobal, timbrar, descargar, cancelar };

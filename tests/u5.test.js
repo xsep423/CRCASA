@@ -9,6 +9,7 @@ const ExcelJS = require('exceljs');
 
 // PAC simulado: misma ruta y forma de respuesta que el sandbox de Facturama
 const recibidos = [];
+const cancelaciones = [];
 const pacFalso = http.createServer((req, res) => {
   let cuerpo = '';
   req.on('data', (c) => { cuerpo += c; });
@@ -18,15 +19,23 @@ const pacFalso = http.createServer((req, res) => {
     if (req.method === 'POST' && req.url === '/api-lite/3/cfdis') {
       const c = JSON.parse(cuerpo);
       recibidos.push(c);
-      if (c.Receiver.Rfc !== 'URE180429TM6') return responder(400, { Message: 'La solicitud no es válida.', ModelState: { 'Receiver.Rfc': ['El RFC del receptor no está en la lista de RFC de prueba'] } });
+      const global = c.Receiver.Rfc === 'XAXX010101000' && c.GlobalInformation && c.Receiver.CfdiUse === 'S01' && c.Receiver.FiscalRegime === '616';
+      if (c.Receiver.Rfc !== 'URE180429TM6' && !global) return responder(400, { Message: 'La solicitud no es válida.', ModelState: { 'Receiver.Rfc': ['El RFC del receptor no está en la lista de RFC de prueba'] } });
       for (const it of c.Items) {
         // Reglas del SAT: Importe = Cantidad x ValorUnitario (tolerancia de redondeo) e IVA = 16 % de la base
+        const base = it.Subtotal - (it.Discount || 0);
         if (Math.abs(it.UnitPrice * it.Quantity - it.Subtotal) > 0.01) return responder(400, { Message: 'Importe no cuadra' });
+        if (Math.abs(it.Taxes[0].Base - base) > 0.001) return responder(400, { Message: 'La base del IVA no es importe menos descuento' });
         if (Math.abs(it.Taxes[0].Base * 0.16 - it.Taxes[0].Total) > 0.01) return responder(400, { Message: 'IVA no cuadra' });
-        if (Math.abs(it.Subtotal + it.Taxes[0].Total - it.Total) > 0.001) return responder(400, { Message: 'Total no cuadra' });
+        if (Math.abs(base + it.Taxes[0].Total - it.Total) > 0.001) return responder(400, { Message: 'Total no cuadra' });
       }
       return responder(201, { Id: 'pac-' + recibidos.length, Total: c.Items.reduce((s, i) => s + i.Total, 0),
         Complement: { TaxStamp: { Uuid: `6F1D3C2A-0000-4000-8000-00000000000${recibidos.length}` } } });
+    }
+    const cancel = /^\/api-lite\/cfdis\/([^?]+)\?(.+)$/.exec(req.url);
+    if (req.method === 'DELETE' && cancel) {
+      cancelaciones.push({ id: cancel[1], ...Object.fromEntries(new URLSearchParams(cancel[2])) });
+      return responder(200, { Status: 'canceled', Message: 'Cancelado' });
     }
     const m = /^\/cfdi\/(pdf|xml)\/issuedLite\/(.+)$/.exec(req.url);
     if (req.method === 'GET' && m) {
@@ -86,7 +95,7 @@ test.before(async () => {
 test.after(async () => { server.close(); pacFalso.close(); await pool.end(); });
 
 const vender = async (cliente) => (await api('caj', 'POST', '/ventas', {
-  id_cliente: cliente, metodo_pago: 'tarjeta',
+  id_cliente: cliente, metodo_pago: 'tarjeta', tipo_tarjeta: 'credito',
   partidas: [{ id_producto: prod, cantidad: 3 }, { id_producto: prod2, cantidad: 2 }] })).data.venta;
 const datosFiscales = { rfc: 'URE180429TM6', razon_social: 'Universidad Robotica Española', regimen_fiscal: '601', codigo_postal: '86991', uso_cfdi: 'G03' };
 
@@ -228,4 +237,126 @@ test('inventario dividido por categoría con subtotales y filtro de reabastecer'
   assert.ok(bajos.filas.every((p) => p.alerta === 'Reabastecer'));
   const x = await api('adm', 'GET', '/reportes/inventario/exportar?formato=xlsx&reabastecer=1');
   assert.equal(x.status, 200);
+});
+
+test('datos fiscales del cliente: se validan como lo hace el SAT y la factura los toma solos', async () => {
+  const base = { nombre: 'Cliente fiscal' };
+  // incompletos, régimen de persona física con RFC de empresa, "S.A. de C.V." en el nombre, uso no permitido
+  assert.equal((await api('adm', 'POST', '/clientes', { ...base, rfc: 'URE180429TM6', razon_social: 'UNIVERSIDAD ROBOTICA ESPAÑOLA' })).status, 400);
+  const fisica = await api('adm', 'POST', '/clientes', { ...base, rfc: 'URE180429TM6', razon_social: 'UNIVERSIDAD ROBOTICA ESPAÑOLA', regimen_fiscal: '612', codigo_postal_fiscal: '86991' });
+  assert.equal(fisica.status, 400);
+  assert.match(fisica.data.error, /no es de persona moral/);
+  const sa = await api('adm', 'POST', '/clientes', { ...base, rfc: 'URE180429TM6', razon_social: 'Universidad Robotica Española S.A. de C.V.', regimen_fiscal: '601', codigo_postal_fiscal: '86991' });
+  assert.equal(sa.status, 400);
+  assert.match(sa.data.error, /régimen de capital/);
+  const uso = await api('adm', 'POST', '/clientes', { ...base, rfc: 'PELA850101AB1', razon_social: 'ANA PEREZ LOPEZ', regimen_fiscal: '605', codigo_postal_fiscal: '22000', uso_cfdi: 'G03' });
+  assert.equal(uso.status, 400);
+  assert.match(uso.data.error, /S01/);
+  const ok = await api('adm', 'POST', '/clientes', { ...base, codigo: 'FISC', rfc: 'ure180429tm6', razon_social: 'universidad robotica española', regimen_fiscal: '601', codigo_postal_fiscal: '86991' });
+  assert.equal(ok.status, 201, JSON.stringify(ok.data));
+  const c = (await api('adm', 'GET', '/clientes/codigo/FISC')).data;
+  assert.equal(c.rfc, 'URE180429TM6');
+  assert.equal(c.uso_cfdi, 'G03');
+  // La solicitud de factura ya no pide nada: usa lo guardado en el cliente
+  const v = (await api('caj', 'POST', '/ventas', { id_cliente: ok.data.id, partidas: [{ id_producto: prod, cantidad: 1 }] })).data.venta;
+  const sol = await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, {});
+  assert.equal(sol.status, 201, JSON.stringify(sol.data));
+  const sf = (await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data;
+  assert.equal(sf.razon_social, 'UNIVERSIDAD ROBOTICA ESPAÑOLA');
+  assert.equal(sf.codigo_postal, '86991');
+});
+
+test('tarjeta de débito es forma de pago 28 y el descuento del cliente va desglosado en cada concepto', async () => {
+  const sinTipo = await api('caj', 'POST', '/ventas', { id_cliente: clientePrueba, metodo_pago: 'tarjeta', partidas: [{ id_producto: prod, cantidad: 1 }] });
+  assert.equal(sinTipo.status, 400);
+  const v = (await api('caj', 'POST', '/ventas', { id_cliente: clientePrueba, metodo_pago: 'tarjeta', tipo_tarjeta: 'debito',
+    partidas: [{ id_producto: prod, cantidad: 2 }] })).data.venta;
+  await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, datosFiscales);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`)).status, 200);
+  const c = recibidos.at(-1);
+  assert.equal(c.PaymentForm, '28');
+  assert.equal(c.Items[0].ProductCode, '01010101');
+  assert.ok(c.Items[0].Discount > 0, 'el descuento del 7 % aparece en el concepto');
+  assert.ok(Math.abs(c.Items.reduce((s, i) => s + i.Total, 0) - Number(v.total)) <= 0.02);
+});
+
+test('un ticket de mostrador se factura con los datos que trae el cliente; la clave SAT del producto llega al CFDI', async () => {
+  const [pg] = (await api('caj', 'GET', '/clientes?buscar=PG')).data;
+  const clas = (await api('adm', 'GET', '/clasificaciones')).data[0].id_clasificacion;
+  const p = (await api('adm', 'POST', '/productos', { codigo: 'U5-BOL', nombre: 'Bolígrafo negro', precio_venta: 10, existencia: 20,
+    id_clasificacion: clas, clave_sat: '44121704', clave_unidad: 'H87' })).data.id;
+  assert.equal((await api('adm', 'POST', '/productos', { codigo: 'U5-X', nombre: 'Clave mala', precio_venta: 1, id_clasificacion: clas, clave_sat: '123' })).status, 400);
+  const v = (await api('caj', 'POST', '/ventas', { id_cliente: pg.id_cliente, partidas: [{ id_producto: p, cantidad: 3 }] })).data.venta;
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, datosFiscales)).status, 201);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`)).status, 200);
+  assert.equal(recibidos.at(-1).Items[0].ProductCode, '44121704');
+  assert.equal(recibidos.at(-1).PaymentForm, '01');
+  const pg2 = (await api('caj', 'GET', '/clientes?buscar=PG')).data[0];
+  assert.equal(pg2.rfc, null, 'no se guardan datos fiscales en "Público en general"');
+});
+
+test('cancelar factura con motivo: 02 permite volver a facturar; con factura vigente no se cancela la venta', async () => {
+  const v = (await api('caj', 'POST', '/ventas', { id_cliente: clientePrueba, metodo_pago: 'tarjeta', tipo_tarjeta: 'credito',
+    partidas: [{ id_producto: prod, cantidad: 1 }] })).data.venta;
+  await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, datosFiscales);
+  await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`);
+  const uuid1 = (await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data.uuid;
+  assert.equal((await api('adm', 'POST', `/ventas/${v.id_venta}/cancelar`)).status, 409);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/cancelar`, { motivo: '02' })).status, 403);
+  assert.equal((await api('adm', 'POST', `/ventas/${v.id_venta}/factura/cancelar`, { motivo: '04' })).status, 400);
+  const c = await api('adm', 'POST', `/ventas/${v.id_venta}/factura/cancelar`, { motivo: '02' });
+  assert.equal(c.status, 200, JSON.stringify(c.data));
+  assert.equal(cancelaciones.at(-1).motive, '02');
+  assert.equal(cancelaciones.at(-1).uuidReplacement, undefined);
+  let sf = (await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data;
+  assert.equal(sf.estado_cfdi, 'cancelada');
+  assert.equal(sf.uuid_cancelado, uuid1);
+  // Se vuelve a facturar con los datos corregidos
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, { ...datosFiscales, uso_cfdi: 'G01' })).status, 201);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`)).status, 200);
+  sf = (await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data;
+  assert.equal(sf.uso_cfdi, 'G01');
+  assert.notEqual(sf.uuid, uuid1);
+  // Motivo 03 (no se llevó a cabo) y entonces sí se cancela la venta
+  assert.equal((await api('adm', 'POST', `/ventas/${v.id_venta}/factura/cancelar`, { motivo: '03' })).status, 200);
+  assert.equal((await api('adm', 'POST', `/ventas/${v.id_venta}/cancelar`)).status, 200);
+});
+
+test('factura global: junta las ventas sin factura, a PUBLICO EN GENERAL, un concepto por ticket', async () => {
+  const [pg] = (await api('caj', 'GET', '/clientes?buscar=PG')).data;
+  const v1 = (await api('caj', 'POST', '/ventas', { id_cliente: pg.id_cliente, partidas: [{ id_producto: prod, cantidad: 1 }] })).data.venta;
+  const v2 = (await api('caj', 'POST', '/ventas', { id_cliente: pg.id_cliente, metodo_pago: 'transferencia', partidas: [{ id_producto: prod, cantidad: 2 }] })).data.venta;
+  const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Tijuana' });
+  const previa = (await api('adm', 'GET', `/facturas/global/previa?periodicidad=01&fecha=${hoy}`)).data;
+  assert.ok(previa.ventas.some((v) => v.folio === v1.folio) && previa.ventas.some((v) => v.folio === v2.folio));
+  assert.ok(previa.ventas.every((v) => v.folio !== undefined));
+  // semana y mes todavía no terminan
+  assert.equal((await api('adm', 'POST', '/facturas/global', { periodicidad: '04', fecha: hoy })).status, 409);
+  assert.equal((await api('caj', 'POST', '/facturas/global', { periodicidad: '01', fecha: hoy })).status, 403);
+  const g = await api('adm', 'POST', '/facturas/global', { periodicidad: '01', fecha: hoy });
+  assert.equal(g.status, 201, JSON.stringify(g.data));
+  const c = recibidos.at(-1);
+  assert.equal(c.Receiver.Rfc, 'XAXX010101000');
+  assert.equal(c.Receiver.Name, 'PUBLICO EN GENERAL');
+  assert.equal(c.Receiver.TaxZipCode, c.ExpeditionPlace);
+  assert.deepEqual(c.GlobalInformation, { Periodicity: '01', Months: hoy.slice(5, 7), Year: hoy.slice(0, 4) });
+  assert.equal(c.Items.length, previa.num_ventas);
+  assert.ok(c.Items.every((i) => i.ProductCode === '01010101' && i.UnitCode === 'ACT' && i.Quantity === 1 && i.Description === 'Venta'));
+  assert.ok(c.Items.some((i) => i.IdentificationNumber === String(v1.folio)));
+  // Ya no hay nada pendiente ese día y no se puede facturar sola una venta que está en la global
+  assert.equal((await api('adm', 'GET', `/facturas/global/previa?periodicidad=01&fecha=${hoy}`)).data.num_ventas, 0);
+  const sola = await api('caj', 'POST', `/ventas/${v1.id_venta}/solicitud-factura`, datosFiscales);
+  assert.equal(sola.status, 409);
+  assert.match(sola.data.error, /motivo 04/);
+  assert.equal((await api('adm', 'POST', `/ventas/${v1.id_venta}/cancelar`)).status, 409);
+  // Cancelar la global con el motivo 04 libera las ventas: se factura la del cliente y se reemite la global sin ella
+  const cg = await api('adm', 'POST', `/facturas/global/${g.data.id_factura_global}/cancelar`, { motivo: '04' });
+  assert.equal(cg.status, 200, JSON.stringify(cg.data));
+  assert.equal(cancelaciones.at(-1).motive, '04');
+  assert.equal((await api('caj', 'POST', `/ventas/${v1.id_venta}/solicitud-factura`, datosFiscales)).status, 201);
+  const g2 = await api('adm', 'POST', '/facturas/global', { periodicidad: '01', fecha: hoy });
+  assert.equal(g2.status, 201);
+  assert.ok(!recibidos.at(-1).Items.some((i) => i.IdentificationNumber === String(v1.folio)));
+  const lista = (await api('adm', 'GET', '/facturas/global')).data;
+  assert.deepEqual(lista.slice(0, 2).map((x) => x.estado), ['timbrada', 'cancelada']);
 });

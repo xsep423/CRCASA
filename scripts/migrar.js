@@ -12,6 +12,7 @@ const columna = (tabla, col) => `SELECT COUNT(*) AS n FROM information_schema.co
 const MIGRACIONES = [
   { archivo: 'migracion-u5.sql', descripcion: 'timbrado de prueba de CFDI', aplicada: columna('solicitudes_factura', 'estado_cfdi') },
   { archivo: 'migracion-caja.sql', descripcion: 'apertura de caja y movimientos de efectivo', aplicada: columna('ventas', 'id_turno') },
+  { archivo: 'migracion-facturacion.sql', descripcion: 'datos fiscales, claves SAT, factura global y cancelación', aplicada: columna('clientes', 'regimen_fiscal') },
 ];
 
 (async () => {

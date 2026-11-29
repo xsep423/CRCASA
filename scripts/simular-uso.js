@@ -27,6 +27,24 @@ const bcrypt = require('bcryptjs');
 const pool = require('../src/config/db');
 const { PROVEEDORES, CATALOGO, CLIENTES, CAJEROS, SALIDAS } = require('./datos-simulacion');
 
+// Códigos postales de Tijuana para el domicilio fiscal de los clientes de la simulación
+const CP_TIJUANA = ['22000', '22010', '22105', '22180', '22200', '22320', '22420', '22440', '22510', '22640'];
+// Clave de producto/servicio del SAT (c_ClaveProdServ) según el tipo de artículo; si no se sabe, 01010101
+function claveSat(nombre) {
+  const n = nombre.toLowerCase();
+  if (/cuaderno|block|libreta|bloc/.test(n)) return '14111514';
+  if (/hojas|papel bond/.test(n)) return '14111507';
+  if (/bolígrafo|pluma/.test(n)) return '44121704';
+  if (/colores de madera|lápices de colores/.test(n)) return '44121707';
+  if (/lápiz/.test(n)) return '44121706';
+  if (/marcatextos|plumones|marcador/.test(n)) return '44121708';
+  if (/engrapadora/.test(n)) return '44121615';
+  if (/folder/.test(n)) return '44122011';
+  if (/goma/.test(n)) return '60121535';
+  if (/memoria usb/.test(n)) return '43202005';
+  return '01010101';
+}
+
 const DIAS = Number(opcion('dias', 30));
 const PAPELERIAS = opcion('papelerias', '1,2,3').split(',').map(Number);
 const REINICIAR = bandera('reiniciar');
@@ -119,6 +137,7 @@ async function simularPapeleria(conn, idPap, ahora) {
       'DELETE FROM solicitudes_factura WHERE id_venta IN (SELECT id_venta FROM ventas WHERE id_papeleria = ?)',
       'DELETE FROM detalle_venta WHERE id_venta IN (SELECT id_venta FROM ventas WHERE id_papeleria = ?)',
       'DELETE FROM ventas WHERE id_papeleria = ?',
+      'DELETE FROM facturas_globales WHERE id_papeleria = ?',
       'DELETE FROM detalle_cotizacion WHERE id_cotizacion IN (SELECT id_cotizacion FROM cotizaciones WHERE id_papeleria = ?)',
       'DELETE FROM cotizaciones WHERE id_papeleria = ?',
       'DELETE FROM detalle_compra WHERE id_compra IN (SELECT id_compra FROM compras WHERE id_papeleria = ?)',
@@ -128,7 +147,7 @@ async function simularPapeleria(conn, idPap, ahora) {
       'DELETE FROM turnos_caja WHERE id_papeleria = ?',
       'DELETE FROM movimientos_inventario WHERE id_papeleria = ?',
       'DELETE FROM bitacora WHERE id_papeleria = ?',
-      "DELETE FROM folios WHERE id_papeleria = ? AND tipo IN ('venta','cotizacion','compra','corte')",
+      "DELETE FROM folios WHERE id_papeleria = ? AND tipo IN ('venta','cotizacion','compra','corte','global')",
     ];
     for (const q of borrar) await conn.query(q, [idPap]);
     console.log('Operación anterior borrada (catálogos y usuarios se conservan).');
@@ -164,11 +183,20 @@ async function simularPapeleria(conn, idPap, ahora) {
     for (const [codigo, nombre, desc, precio, costo, minima, prov, pop] of lista) {
       popularidad[codigo] = pop;
       if (yaHay.has(codigo)) continue;
-      nuevos.push([idPap, codigo, nombre, desc, Math.round(precio * factorPrecio * 2) / 2, costo, 0, minima, idClas[cat], idProv[prov]]);
+      nuevos.push([idPap, codigo, nombre, desc, Math.round(precio * factorPrecio * 2) / 2, costo, 0, minima, idClas[cat], idProv[prov],
+        claveSat(nombre), /\(\d+\s*(pzas|piezas)\)|paquete|\(10 pliegos\)|\(50\)/i.test(nombre) ? 'XPK' : /caja/i.test(nombre) ? 'XBX' : 'H87']);
     }
   }
   await insertar(conn, 'productos', ['id_papeleria', 'codigo', 'nombre', 'descripcion', 'precio_venta', 'costo', 'existencia',
-    'existencia_minima', 'id_clasificacion', 'id_proveedor'], nuevos);
+    'existencia_minima', 'id_clasificacion', 'id_proveedor', 'clave_sat', 'clave_unidad'], nuevos);
+  // Los productos que ya existían reciben su clave del SAT si no la tenían
+  for (const lista of Object.values(CATALOGO)) {
+    for (const [codigo, nombre] of lista) {
+      if (yaHay.has(codigo) && claveSat(nombre) !== '01010101') {
+        await conn.query("UPDATE productos SET clave_sat = ? WHERE id_papeleria = ? AND codigo = ? AND clave_sat = '01010101'", [claveSat(nombre), idPap, codigo]);
+      }
+    }
+  }
   const [prods] = await conn.query(
     `SELECT p.id_producto, p.codigo, p.nombre, p.precio_venta, p.costo, p.existencia, p.existencia_minima, p.id_proveedor, c.nombre AS clasificacion
      FROM productos p JOIN clasificaciones c ON c.id_clasificacion = p.id_clasificacion WHERE p.id_papeleria = ? AND p.activo = 1`, [idPap]);
@@ -180,15 +208,22 @@ async function simularPapeleria(conn, idPap, ahora) {
   const [cods] = await conn.query("SELECT MAX(CAST(SUBSTRING(codigo, 3) AS UNSIGNED)) AS n FROM clientes WHERE id_papeleria = ? AND codigo REGEXP '^C-[0-9]+$'", [idPap]);
   let sigCliente = Number(cods[0].n || 0);
   let clientesNuevos = 0;
-  for (const [nombre, tel, email, rfc, pct] of CLIENTES[idPap] || []) {
+  for (const [i, [nombre, tel, email, rfc, pct]] of (CLIENTES[idPap] || []).entries()) {
+    // Datos fiscales como vendrían en su constancia: empresa (RFC de 12) régimen 601, persona (13) régimen 612
+    const f = rfc ? [nombre.toUpperCase(), rfc.length === 12 ? '601' : '612', CP_TIJUANA[i % CP_TIJUANA.length], 'G03'] : [null, null, null, null];
     const [ya] = await conn.query('SELECT id_cliente FROM clientes WHERE id_papeleria = ? AND nombre = ?', [idPap, nombre]);
-    if (ya.length) continue;
+    if (ya.length) {
+      if (rfc) await conn.query('UPDATE clientes SET razon_social = ?, regimen_fiscal = ?, codigo_postal_fiscal = ?, uso_cfdi = ? WHERE id_cliente = ? AND regimen_fiscal IS NULL', [...f, ya[0].id_cliente]);
+      continue;
+    }
     sigCliente++;
     clientesNuevos++;
-    await conn.query('INSERT INTO clientes (id_papeleria, codigo, nombre, telefono, email, rfc, porcentaje_descuento) VALUES (?,?,?,?,?,?,?)',
-      [idPap, `C-${String(sigCliente).padStart(4, '0')}`, nombre, tel, email, rfc, pct]);
+    await conn.query(`INSERT INTO clientes (id_papeleria, codigo, nombre, telefono, email, rfc, porcentaje_descuento, razon_social, regimen_fiscal, codigo_postal_fiscal, uso_cfdi)
+                      VALUES (?,?,?,?,?,?,?,?,?,?,?)`,
+      [idPap, `C-${String(sigCliente).padStart(4, '0')}`, nombre, tel, email, rfc, pct, ...f]);
   }
-  const [clis] = await conn.query('SELECT id_cliente, codigo, nombre, rfc, porcentaje_descuento FROM clientes WHERE id_papeleria = ? AND activo = 1', [idPap]);
+  const [clis] = await conn.query(`SELECT id_cliente, codigo, nombre, rfc, porcentaje_descuento, razon_social, regimen_fiscal, codigo_postal_fiscal, uso_cfdi
+                                   FROM clientes WHERE id_papeleria = ? AND activo = 1`, [idPap]);
   const pg = clis.find((c) => c.codigo === 'PG');
   if (!pg) throw new Error(`La papelería ${idPap} no tiene el cliente PG (público en general)`);
   pg.pct = Number(pg.porcentaje_descuento);
@@ -284,7 +319,7 @@ async function simularPapeleria(conn, idPap, ahora) {
     const recoger = cliente === pg ? prob(0.02) : prob(mayoreo ? 0.3 : 0.1);
     folio.venta++;
     const v = {
-      folio: folio.venta, fecha, turno, cliente, lineas, ...t, pct, metodo, pago, cambio,
+      folio: folio.venta, fecha, turno, cliente, lineas, ...t, pct, metodo, pago, cambio, tarjeta: metodo === 'tarjeta' ? (prob(0.65) ? 'debito' : 'credito') : null,
       tipo_entrega: recoger ? 'recoger' : 'mostrador', estado: recoger ? 'pendiente_entrega' : 'pagada', cotizacion,
     };
     ventas.push(v);
@@ -292,10 +327,9 @@ async function simularPapeleria(conn, idPap, ahora) {
     if (metodo === 'efectivo') turno.efectivo += v.total;
     turno.ventas.push(v);
     // a veces el cliente pide factura (solo clientes registrados con RFC)
-    if (cliente.rfc && cliente !== pg && prob(mayoreo ? 0.6 : 0.25)) {
-      const moral = cliente.rfc.length === 12;
-      solicitudes.push({ venta: v, rfc: cliente.rfc, razon: cliente.nombre.toUpperCase(), uso: moral ? 'G03' : elegir(['G03', 'G01']),
-        regimen: moral ? '601' : elegir(['612', '626']), cp: String(entre(22000, 22650)), fecha: masMin(fecha, entre(1, 20)), usuario: turno.cajero.id });
+    if (cliente.regimen_fiscal && cliente !== pg && prob(mayoreo ? 0.6 : 0.25)) {
+      solicitudes.push({ venta: v, rfc: cliente.rfc, razon: cliente.razon_social, uso: cliente.uso_cfdi,
+        regimen: cliente.regimen_fiscal, cp: cliente.codigo_postal_fiscal, fecha: masMin(fecha, entre(1, 20)), usuario: turno.cajero.id });
       bit(masMin(fecha, 1), turno.cajero.id, 'Solicitud de factura', `Venta ${v.folio} · RFC ${cliente.rfc}`);
       v.factura = true;
     }
@@ -490,9 +524,9 @@ async function simularPapeleria(conn, idPap, ahora) {
     cotizaciones.flatMap((c) => c.partidas.map((l) => [idCot.get(c.folio), l.p.id_producto, l.cantidad, l.precio, l.importe])));
 
   await insertar(conn, 'ventas', ['id_papeleria', 'folio', 'id_cliente', 'id_usuario', 'id_cotizacion', 'fecha', 'subtotal', 'porcentaje_descuento',
-    'descuento', 'total', 'metodo_pago', 'pago_con', 'cambio', 'tipo_entrega', 'estado', 'id_turno'],
+    'descuento', 'total', 'metodo_pago', 'tipo_tarjeta', 'pago_con', 'cambio', 'tipo_entrega', 'estado', 'id_turno'],
   ventas.map((v) => [idPap, v.folio, v.cliente.id_cliente, v.turno.cajero.id, v.cotizacion ? idCot.get(v.cotizacion.folio) : null, fmt(v.fecha),
-    v.subtotal, v.pct, v.descuento, v.total, v.metodo, v.pago, v.cambio, v.tipo_entrega, v.estado, idTurno.get(v.turno)]));
+    v.subtotal, v.pct, v.descuento, v.total, v.metodo, v.tarjeta, v.pago, v.cambio, v.tipo_entrega, v.estado, idTurno.get(v.turno)]));
   const [vs] = await conn.query('SELECT id_venta, folio FROM ventas WHERE id_papeleria = ?', [idPap]);
   const idVenta = new Map(vs.map((v) => [v.folio, v.id_venta]));
   await insertar(conn, 'detalle_venta', ['id_venta', 'id_producto', 'cantidad', 'precio_unitario', 'importe'],
