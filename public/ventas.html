@@ -199,7 +199,9 @@
       const timbrada = conSolicitud && sf.estado_cfdi === 'timbrada';
       const cancelada = conSolicitud && sf.estado_cfdi === 'cancelada';
       $('fac-timbrar').classList.toggle('d-none', !conSolicitud || timbrada || cancelada);
-      $('fac-refacturar').classList.toggle('d-none', !(cancelada && sf.motivo_cancelacion === '02'));
+      const rechazada = conSolicitud && sf.estado_cfdi === 'error';
+      $('fac-refacturar').classList.toggle('d-none', !((cancelada && sf.motivo_cancelacion === '02') || rechazada));
+      $('fac-refacturar').innerHTML = rechazada ? '<i class="bi bi-pencil"></i> Corregir datos' : '<i class="bi bi-arrow-repeat"></i> Volver a facturar';
       $('fac-cancelar-caja').classList.toggle('d-none', !(timbrada && ES_ADMIN()));
       document.querySelectorAll('[data-archivo]').forEach((b) => b.classList.toggle('d-none', !timbrada));
     }

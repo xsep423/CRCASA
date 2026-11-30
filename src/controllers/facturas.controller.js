@@ -91,8 +91,10 @@ async function emitirGlobal(req, res) {
     const ventas = await ventasSinFactura(conn, idPap, p, true);
     if (!ventas.length) throw new HttpError(409, 'No hay ventas sin factura en ese periodo');
     const folio = await siguienteFolio(conn, idPap, 'global');
-    const total = redondear(ventas.reduce((s, v) => s + Number(v.total), 0));
-    const t = await pac.timbrar(pac.armarGlobal({ global: { ...p, folio }, ventas, emisor }));
+    const cfdi = pac.armarGlobal({ global: { ...p, folio }, ventas, emisor });
+    // El total que se guarda es el del CFDI (suma de los conceptos con su IVA desglosado), que puede diferir por centavos
+    const total = redondear(cfdi.Items.reduce((s, i) => s + i.Total, 0));
+    const t = await pac.timbrar(cfdi);
     const [ins] = await conn.query(
       `INSERT INTO facturas_globales (id_papeleria, folio, periodicidad, desde, hasta, meses, anio, num_ventas, total, uuid, id_cfdi_pac, id_usuario)
        VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
