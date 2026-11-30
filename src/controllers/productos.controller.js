@@ -2,9 +2,10 @@ const pool = require('../config/db');
 const { HttpError } = require('../utils/http');
 const { pid } = require('../middleware/auth');
 const { movimiento, bitacora } = require('../services/registro');
+const sat = require('../services/sat');
 
 const SELECT = `SELECT p.id_producto, p.codigo, p.nombre, p.descripcion, p.precio_venta, p.costo,
-                       p.existencia, p.existencia_minima, p.id_clasificacion, c.nombre AS clasificacion,
+                       p.existencia, p.existencia_minima, p.id_clasificacion, p.clave_sat, p.clave_unidad, c.nombre AS clasificacion,
                        p.id_proveedor, pr.nombre AS proveedor
                 FROM productos p
                 JOIN clasificaciones c ON c.id_clasificacion = p.id_clasificacion
@@ -46,8 +47,12 @@ function datos(body) {
   if (isNaN(costo) || Number(costo) < 0) throw new HttpError(400, 'Costo inválido');
   if (!Number.isInteger(Number(existencia_minima)) || Number(existencia_minima) < 0) throw new HttpError(400, 'Existencia mínima inválida');
   if (!id_clasificacion) throw new HttpError(400, 'La clasificación es obligatoria');
+  const claveSat = String(body.clave_sat || '01010101').trim();
+  if (!/^\d{8}$/.test(claveSat)) throw new HttpError(400, 'La clave de producto del SAT son 8 dígitos (catálogo c_ClaveProdServ)');
+  const unidad = String(body.clave_unidad || 'H87').toUpperCase();
+  if (!sat.UNIDADES[unidad]) throw new HttpError(400, 'Clave de unidad inválida');
   return [String(codigo).trim().toUpperCase(), nombre.trim(), descripcion || null, precio_venta, costo,
-    existencia_minima, id_clasificacion, id_proveedor || null];
+    existencia_minima, id_clasificacion, id_proveedor || null, claveSat, unidad];
 }
 
 // La clasificación y el proveedor deben ser de la misma papelería
@@ -70,8 +75,8 @@ async function crear(req, res) {
   const id = await pool.transaccion(async (conn) => {
     const [r] = await conn.query(
       `INSERT INTO productos (codigo, nombre, descripcion, precio_venta, costo, existencia_minima,
-                              id_clasificacion, id_proveedor, existencia, id_papeleria)
-       VALUES (?,?,?,?,?,?,?,?,?,?)`, [...valores, existencia, pid(req)]);
+                              id_clasificacion, id_proveedor, clave_sat, clave_unidad, existencia, id_papeleria)
+       VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, [...valores, existencia, pid(req)]);
     await movimiento(conn, { idPapeleria: pid(req), idProducto: r.insertId, tipo: 'inicial', cantidad: existencia,
       referencia: 'Existencia inicial', idUsuario: req.usuario.id });
     return r.insertId;
@@ -84,7 +89,7 @@ async function actualizar(req, res) {
   const [antes] = await pool.query('SELECT codigo, precio_venta FROM productos WHERE id_producto = ? AND id_papeleria = ?', [req.params.id, pid(req)]);
   const [r] = await pool.query(
     `UPDATE productos SET codigo=?, nombre=?, descripcion=?, precio_venta=?, costo=?, existencia_minima=?,
-            id_clasificacion=?, id_proveedor=?
+            id_clasificacion=?, id_proveedor=?, clave_sat=?, clave_unidad=?
      WHERE id_producto = ? AND id_papeleria = ? AND activo = 1`,
     [...(await validarRelaciones(req, datos(req.body))), req.params.id, pid(req)]);
   if (!r.affectedRows) throw new HttpError(404, 'Producto no encontrado');

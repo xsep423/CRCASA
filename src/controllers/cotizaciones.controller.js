@@ -147,6 +147,7 @@ async function convertir(req, res) {
       preciosFijos: true,
       porcentajeFijo: Number(cot.porcentaje_descuento),
       metodo_pago: req.body.metodo_pago,
+      tipo_tarjeta: req.body.tipo_tarjeta,
       tipo_entrega: req.body.tipo_entrega,
       id_cotizacion: cot.id_cotizacion,
     });

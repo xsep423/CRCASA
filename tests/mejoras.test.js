@@ -66,7 +66,7 @@ test('apertura de caja: sin caja abierta no se vende; se abre contando el fondo'
 
 test('folios consecutivos propios de cada papelería', async () => {
   const v1 = (await api('caj', 'POST', '/ventas', { id_cliente: pg, partidas: [{ id_producto: prod, cantidad: 1 }] })).data.venta;
-  const v2 = (await api('caj', 'POST', '/ventas', { id_cliente: pg, partidas: [{ id_producto: prod, cantidad: 1 }], metodo_pago: 'tarjeta' })).data.venta;
+  const v2 = (await api('caj', 'POST', '/ventas', { id_cliente: pg, partidas: [{ id_producto: prod, cantidad: 1 }], metodo_pago: 'tarjeta', tipo_tarjeta: 'debito' })).data.venta;
   assert.equal(v1.folio, 1); // papelería nueva: empieza en 1 aunque otras ya tengan ventas
   assert.equal(v2.folio, 2);
   const c = (await api('caj', 'POST', '/cotizaciones', { id_cliente: pg, partidas: [{ id_producto: prod, cantidad: 2 }] })).data.cotizacion;

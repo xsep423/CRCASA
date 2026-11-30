@@ -68,6 +68,11 @@ CREATE TABLE clientes (
   direccion            VARCHAR(255),
   porcentaje_descuento DECIMAL(5,2) NOT NULL DEFAULT 0
                        CHECK (porcentaje_descuento BETWEEN 0 AND 100),
+  -- Datos fiscales tal como aparecen en la Constancia de Situación Fiscal (CFDI 4.0)
+  razon_social         VARCHAR(254),                     -- nombre exacto, sin "S.A. de C.V."
+  regimen_fiscal       VARCHAR(3),                       -- c_RegimenFiscal
+  codigo_postal_fiscal CHAR(5),                          -- C.P. del domicilio fiscal
+  uso_cfdi             VARCHAR(4),                       -- c_UsoCFDI que suele pedir
   activo               TINYINT(1) NOT NULL DEFAULT 1,
   creado_en            TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_cliente_codigo (id_papeleria, codigo),
@@ -111,6 +116,8 @@ CREATE TABLE productos (
   existencia_minima INT NOT NULL DEFAULT 0,             -- para alerta de reabastecimiento
   id_clasificacion INT NOT NULL,
   id_proveedor     INT,
+  clave_sat        CHAR(8) NOT NULL DEFAULT '01010101',  -- c_ClaveProdServ (01010101 = no clasificado)
+  clave_unidad     VARCHAR(3) NOT NULL DEFAULT 'H87',    -- c_ClaveUnidad: H87 pieza, XPK paquete, XBX caja
   activo           TINYINT(1) NOT NULL DEFAULT 1,
   creado_en        TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uq_prod_codigo (id_papeleria, codigo),
@@ -169,11 +176,13 @@ CREATE TABLE ventas (
   descuento            DECIMAL(10,2) NOT NULL DEFAULT 0,
   total                DECIMAL(10,2) NOT NULL,
   metodo_pago          ENUM('efectivo','tarjeta','transferencia') NOT NULL DEFAULT 'efectivo',
+  tipo_tarjeta         ENUM('credito','debito') NULL,    -- forma de pago SAT: 04 crédito, 28 débito
   pago_con             DECIMAL(10,2) NULL,          -- efectivo que entregó el cliente
   cambio               DECIMAL(10,2) NULL,
   tipo_entrega         ENUM('mostrador','recoger') NOT NULL DEFAULT 'mostrador',
   estado               ENUM('pagada','pendiente_entrega','entregada','cancelada') NOT NULL DEFAULT 'pagada',
   id_turno             INT NULL,                    -- caja (turno) en la que se cobró
+  id_factura_global    INT NULL,                    -- factura global que ampara la venta (si no se facturó sola)
   UNIQUE KEY uq_venta_folio (id_papeleria, folio),
   CONSTRAINT fk_venta_pap FOREIGN KEY (id_papeleria) REFERENCES papelerias(id_papeleria),
   CONSTRAINT fk_venta_cliente FOREIGN KEY (id_cliente) REFERENCES clientes(id_cliente),
@@ -233,11 +242,14 @@ CREATE TABLE solicitudes_factura (
   fecha         TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   id_usuario    INT NOT NULL,
   -- Timbrado de prueba con el PAC (sandbox de Facturama): sin validez fiscal
-  estado_cfdi   ENUM('pendiente','timbrada','error') NOT NULL DEFAULT 'pendiente',
+  estado_cfdi   ENUM('pendiente','timbrada','error','cancelada') NOT NULL DEFAULT 'pendiente',
   uuid          VARCHAR(36),                         -- folio fiscal que asigna el PAC
   id_cfdi_pac   VARCHAR(60),                         -- identificador del CFDI en el PAC (para descargar XML/PDF)
   fecha_timbrado TIMESTAMP NULL,
   mensaje_pac   VARCHAR(500),                        -- último error que respondió el PAC
+  motivo_cancelacion CHAR(2),                          -- c_MotivoCancelacion 01-04
+  fecha_cancelacion TIMESTAMP NULL,
+  uuid_cancelado VARCHAR(36),                          -- folio fiscal del CFDI que se canceló
   CONSTRAINT fk_sol_venta FOREIGN KEY (id_venta) REFERENCES ventas(id_venta),
   CONSTRAINT fk_sol_usuario FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario)
 ) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
@@ -353,3 +365,28 @@ CREATE INDEX idx_cot_fecha   ON cotizaciones(id_papeleria, fecha);
 CREATE INDEX idx_compra_fecha ON compras(id_papeleria, fecha);
 CREATE INDEX idx_turno_usuario ON turnos_caja(id_papeleria, id_usuario, estado);
 CREATE INDEX idx_venta_turno ON ventas(id_turno);
+
+-- ---------- FACTURA GLOBAL (ventas al público en general sin factura propia) ----------
+CREATE TABLE facturas_globales (
+  id_factura_global INT AUTO_INCREMENT PRIMARY KEY,
+  id_papeleria   INT NOT NULL,
+  folio          INT NOT NULL,
+  periodicidad   CHAR(2) NOT NULL,            -- c_Periodicidad: 01 diaria, 02 semanal, 04 mensual
+  desde          DATE NOT NULL,
+  hasta          DATE NOT NULL,
+  meses          CHAR(2) NOT NULL,            -- c_Meses
+  anio           SMALLINT NOT NULL,
+  num_ventas     INT NOT NULL,
+  total          DECIMAL(12,2) NOT NULL,
+  estado         ENUM('timbrada','cancelada') NOT NULL DEFAULT 'timbrada',
+  uuid           VARCHAR(36),
+  id_cfdi_pac    VARCHAR(60),
+  motivo_cancelacion CHAR(2) NULL,
+  fecha_cancelacion TIMESTAMP NULL,
+  id_usuario     INT NOT NULL,
+  creado_en      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_global_pap FOREIGN KEY (id_papeleria) REFERENCES papelerias(id_papeleria),
+  CONSTRAINT fk_global_usuario FOREIGN KEY (id_usuario) REFERENCES usuarios(id_usuario)
+) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
+CREATE INDEX idx_venta_global ON ventas(id_factura_global);
+

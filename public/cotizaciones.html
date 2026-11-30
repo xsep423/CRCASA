@@ -41,7 +41,7 @@
       <p>Total: <strong id="conv-total"></strong>. Se respetan los precios y el descuento cotizados.</p>
       <div class="row g-2">
         <div class="col"><label class="form-label">Pago</label><select name="metodo_pago" class="form-select">
-          <option value="efectivo">Efectivo</option><option value="tarjeta">Tarjeta</option><option value="transferencia">Transferencia</option></select></div>
+          <option value="efectivo">Efectivo</option><option value="tarjeta:debito">Tarjeta de débito</option><option value="tarjeta:credito">Tarjeta de crédito</option><option value="transferencia">Transferencia</option></select></div>
         <div class="col"><label class="form-label">Entrega</label><select name="tipo_entrega" class="form-select">
           <option value="mostrador">En mostrador</option><option value="recoger">Pedido para recoger</option></select></div>
       </div>
@@ -103,7 +103,8 @@
     document.getElementById('form-convertir').addEventListener('submit', async (e) => {
       e.preventDefault();
       try {
-        const r = await API.post(`/cotizaciones/${actual.id_cotizacion}/convertir`, Object.fromEntries(new FormData(e.target)));
+        const datos = Object.fromEntries(new FormData(e.target));
+        const r = await API.post(`/cotizaciones/${actual.id_cotizacion}/convertir`, { ...datos, ...formaDePago(datos.metodo_pago) });
         modal.hide();
         avisar(`Venta folio ${r.folio} registrada`);
         window.open(`/nota.html?tipo=venta&id=${r.id_venta}`, '_blank');

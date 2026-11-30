@@ -18,24 +18,28 @@ Sistema web de punto de venta y control de inventario para papelerías de artíc
 | **Compra** | Operación con un proveedor | **Suma** existencia |
 | **Cotización** | Propuesta de precio para un cliente | **No afecta** |
 | **Nota de venta** | Comprobante que imprime el sistema al registrar una venta (no es factura) | — |
-| **Solicitud de factura** | Datos fiscales del cliente (RFC, razón social, régimen, C.P., uso de CFDI). Con ellos se timbra un CFDI 4.0 **de prueba** en el sandbox del PAC Facturama (sin validez fiscal) | — |
+| **Solicitud de factura** | Datos fiscales del cliente tal como vienen en su Constancia de Situación Fiscal (RFC, nombre, régimen, C.P. fiscal, uso de CFDI). Con ellos se timbra un CFDI 4.0 **de prueba** en el sandbox del PAC Facturama (sin validez fiscal) | — |
+| **Factura global** | CFDI a "PUBLICO EN GENERAL" (RFC XAXX010101000) que junta las ventas que no se facturaron a un cliente, por día, semana, quincena o mes | — |
 
 ## Roles
 
 | Rol | Quién es | Qué puede hacer |
 |---|---|---|
-| Capturista | Empleado de mostrador | Captura de ventas y cotizaciones, alta de clientes, consulta de productos, marcar pedidos entregados, registrar solicitudes de factura, ajustar el descuento de una operación hasta el tope |
-| Administrador | Dueño o encargado de la papelería | Todo lo anterior + productos, clasificaciones, proveedores, compras, asignar % de descuento a clientes, tope de descuento, cancelar ventas, panel de resumen |
+| Capturista | Empleado de mostrador | Captura de ventas y cotizaciones, alta de clientes, consulta de productos, marcar pedidos entregados, registrar solicitudes de factura (también de tickets de mostrador) |
+| Administrador | Dueño o encargado de la papelería | Todo lo anterior + productos, clasificaciones, proveedores, compras, asignar % de descuento a clientes, cancelar ventas, facturación (cancelar CFDI con motivo y factura global), panel de resumen |
 | Soporte técnico | Equipo de desarrollo | Todo + papelerías y usuarios. Atiende a todas las papelerías y elige con cuál trabajar desde el menú. Es el único que da de alta papelerías y empleados |
 
 ## Reglas de negocio
 
 - **Descuento asignado por cliente:** cada cliente tiene un porcentaje fijo que asigna el administrador en el catálogo de clientes. Al teclear el código del cliente en la captura aparece su descuento y se aplica al total. **Los descuentos no se acumulan.**
-- **El capturista tiene la última palabra:** puede cambiar o quitar el descuento de una operación, de 0% hasta el tope que fija el administrador (15% por defecto).
+- **El descuento no se edita al capturar:** se aplica siempre el que el administrador asignó al cliente; ni el capturista ni el administrador lo cambian en la operación.
 - **Cotizaciones:** tienen vigencia (15 días por defecto). Mientras estén vigentes se pueden editar: quitar, agregar o cambiar cantidades, y todo se recalcula. Los productos que ya estaban conservan el precio cotizado. No apartan mercancía.
 - **Convertir cotización en venta:** se valida la existencia; si falta algún producto, el sistema lista qué falta y el capturista decide si ajusta la cantidad o lo quita. Solo al convertirla se descuenta el inventario.
 - **Pedido para recoger:** se registra como venta con estado *pendiente de entrega* y se marca como *entregada* cuando el cliente pasa por él.
-- **Cancelar una venta** (solo administrador) regresa la mercancía a la existencia. Una venta con solicitud de factura no se cancela desde el sistema.
+- **Cancelar una venta** (solo administrador) regresa la mercancía a la existencia. Si la venta tiene factura vigente, primero se cancela la factura con el motivo 03; si está en una factura global, primero se cancela la global.
+- **Facturación (CFDI 4.0):** el RFC de 12 caracteres es de empresa y el de 13 de persona; el régimen tiene que ser de ese tipo de persona y el uso de CFDI tiene que estar permitido para el régimen (por ejemplo, 605 y 616 solo admiten S01). El nombre va como en la constancia, sin "S.A. de C.V.". Cada producto lleva su clave del SAT (01010101 si no se clasificó). La tarjeta de crédito es forma de pago 04 y la de débito 28. El descuento del cliente se desglosa en cada concepto.
+- **Cancelar una factura** requiere motivo: 02 (se emitió con errores; después se vuelve a facturar) o 03 (no se llevó a cabo la operación). La factura global se cancela con 02 o con 04 (un cliente pidió factura de una venta que estaba en la global).
+- **Factura global:** las ventas sin factura propia se reportan en un CFDI a PUBLICO EN GENERAL, un concepto por ticket (clave 01010101, unidad ACT, descripción "Venta" y el folio). Se timbra al cierre del periodo y a más tardar 24 horas después.
 - La existencia de un producto solo cambia por ventas, compras y cancelaciones; no se edita a mano.
 - **Folios por papelería:** ventas, cotizaciones, compras y cortes llevan un folio consecutivo propio de cada papelería (empiezan en 1).
 - **Cobro con cambio:** en ventas en efectivo el capturista anota con cuánto pagó el cliente; el sistema calcula el cambio y lo imprime en la nota. Si el pago no alcanza, no deja registrar la venta.
@@ -151,6 +155,10 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 | GET / POST | `/api/ventas` | Todos |
 | POST | `/api/ventas/:id/entregar` · `/api/ventas/:id/solicitud-factura` | Todos |
 | GET / POST | `/api/ventas/:id/factura` · `/api/ventas/:id/factura/timbrar` · `/api/ventas/:id/factura/pdf\|xml` | Todos |
+| POST | `/api/ventas/:id/factura/cancelar` (motivo 02 o 03) | Admin |
+| GET | `/api/sat/catalogos` (regímenes, usos de CFDI, motivos de cancelación) | Todos |
+| GET | `/api/facturas` · `/api/facturas/global` · `/api/facturas/global/previa` | Admin |
+| POST | `/api/facturas/global` · `/api/facturas/global/:id/cancelar` (motivo 02 o 04) | Admin |
 | POST | `/api/ventas/:id/cancelar` | Admin |
 | GET / POST | `/api/compras` | Admin |
 | GET / POST | `/api/caja` · `/api/caja/abrir` · `/api/caja/movimientos` | Todos (cada quien su caja) |
@@ -189,7 +197,10 @@ npm run simular -- --env .env.tidb --reiniciar       # base de la nube
 3. Descarga los CSD de prueba (https://cdnfacturama.azureedge.net/content/csd-pruebas.zip) y registra el del emisor `EKU9003173C9`:
    `npm run subir-csd -- ruta/EKU9003173C9.cer ruta/EKU9003173C9.key`
 4. Si la base ya existía, aplica las migraciones sin borrar datos: `npm run migrar`
-5. En **Ventas**, abre la factura de una venta del cliente `C-PRUEBA` (RFC de prueba `URE180429TM6`), guarda la solicitud y presiona **Timbrar CFDI de prueba**. Después se descargan el XML y el PDF.
+5. En **Ventas**, abre la factura de una venta (o usa **Llenar con el receptor de prueba del SAT**, RFC `URE180429TM6`), guarda la solicitud y presiona **Timbrar CFDI de prueba**. Después se descargan el XML y el PDF, y el administrador la puede cancelar con motivo.
+6. En **Administración → Facturación** se emite la factura global de un día, semana, quincena o mes con las ventas que no se facturaron a un cliente.
+
+En el sandbox solo se aceptan los RFC de prueba del SAT; los RFC de los clientes de la simulación son inventados, así que esas facturas se quedan como "rechazadas por el PAC".
 
 ## Flujo de trabajo en equipo
 

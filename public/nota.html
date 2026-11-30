@@ -29,7 +29,7 @@
           <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
             <div><h1 class="h4 mb-0" style="color:var(--crcasa)">${esc(pap.nombre || 'Papelería')}</h1>
               <small class="text-muted">${esc(pap.giro || '')}</small>
-              <div class="small text-muted">${esc([pap.direccion, pap.telefono && 'Tel. ' + pap.telefono].filter(Boolean).join(' · '))}</div></div>
+              <div class="small text-muted">${esc([pap.rfc && 'RFC ' + pap.rfc, pap.direccion, pap.telefono && 'Tel. ' + pap.telefono].filter(Boolean).join(' · '))}</div></div>
             <div class="text-end"><h2 class="h5 mb-0">${tipo === 'venta' ? 'Nota de venta' : 'Cotización'}</h2>
               <div>Folio <strong>${folio}</strong></div><small>${fecha(d.fecha)}</small>
               <div>${badgeEstado(d.estado)}</div></div>
@@ -37,7 +37,7 @@
           <div class="row mb-3">
             <div class="col"><strong>Cliente:</strong> ${esc(d.codigo_cliente)} · ${esc(d.cliente)}</div>
             <div class="col text-end">${tipo === 'venta'
-              ? `<strong>Pago:</strong> ${esc(d.metodo_pago)} · <strong>Entrega:</strong> ${d.tipo_entrega === 'recoger' ? 'Para recoger' : 'Mostrador'}`
+              ? `<strong>Pago:</strong> ${esc(textoPago(d))} · <strong>Entrega:</strong> ${d.tipo_entrega === 'recoger' ? 'Para recoger' : 'Mostrador'}`
               : `<strong>Vigente hasta:</strong> ${fechaCorta(d.vigencia)}`}</div>
           </div>
           <table class="table table-sm">
@@ -49,12 +49,15 @@
             <div class="d-flex justify-content-between"><span>Subtotal</span><span class="money">${dinero(d.subtotal)}</span></div>
             <div class="d-flex justify-content-between"><span>Descuento (${Number(d.porcentaje_descuento)}%)</span><span class="money">-${dinero(d.descuento)}</span></div>
             <div class="d-flex justify-content-between fs-5 fw-bold border-top mt-1 pt-1"><span>Total</span><span class="money">${dinero(d.total)}</span></div>
+            <div class="d-flex justify-content-between small text-muted"><span>IVA 16 % incluido</span><span class="money">${dinero(d.total - d.total / 1.16)}</span></div>
             ${d.pago_con !== null && d.pago_con !== undefined ? `
             <div class="d-flex justify-content-between"><span>Pagó con</span><span class="money">${dinero(d.pago_con)}</span></div>
             <div class="d-flex justify-content-between"><span>Cambio</span><span class="money">${dinero(d.cambio)}</span></div>` : ''}
           </div>
           <p class="small text-muted mt-4 mb-0">${tipo === 'venta'
-            ? `Atendió: ${esc(d.vendio)}. Nota de venta: no es un comprobante fiscal (CFDI). Generado con el sistema CRCASA.`
+            ? `Atendió: ${esc(d.vendio)}. Nota de venta: no es un comprobante fiscal (CFDI).
+               ${d.estado_cfdi === 'timbrada' ? `Facturada: folio fiscal ${esc(d.uuid)}.` : 'Si requieres factura, pídela con este folio y tu Constancia de Situación Fiscal (RFC, nombre, régimen y código postal).'}
+               Generado con el sistema CRCASA.`
             : `Elaboró: ${esc(d.capturo)}. Precios sujetos a existencia al momento de la compra. Esta cotización no aparta mercancía. Generado con el sistema CRCASA.`}</p>`;
       } catch (err) {
         document.getElementById('nota').innerHTML = `<div class="alert alert-danger">${esc(err.message)}</div>`;

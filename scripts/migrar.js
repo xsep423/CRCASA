@@ -1,9 +1,11 @@
 // Aplica las migraciones pendientes sobre la base configurada en .env (local o TiDB Cloud) SIN borrar datos.
 // Cada migración revisa primero si ya estaba aplicada, así que se puede correr las veces que sea.
-// Uso: npm run migrar
-require('dotenv').config();
-const fs = require('fs');
+// Uso: npm run migrar                          -> base de .env
+//      npm run migrar -- --env .env.tidb      -> base de la nube
 const path = require('path');
+const i = process.argv.indexOf('--env');
+require('dotenv').config({ path: path.resolve(__dirname, '..', i >= 0 ? process.argv[i + 1] : '.env') });
+const fs = require('fs');
 const mysql = require('mysql2/promise');
 
 const columna = (tabla, col) => `SELECT COUNT(*) AS n FROM information_schema.columns
@@ -12,6 +14,7 @@ const columna = (tabla, col) => `SELECT COUNT(*) AS n FROM information_schema.co
 const MIGRACIONES = [
   { archivo: 'migracion-u5.sql', descripcion: 'timbrado de prueba de CFDI', aplicada: columna('solicitudes_factura', 'estado_cfdi') },
   { archivo: 'migracion-caja.sql', descripcion: 'apertura de caja y movimientos de efectivo', aplicada: columna('ventas', 'id_turno') },
+  { archivo: 'migracion-facturacion.sql', descripcion: 'datos fiscales, claves SAT, factura global y cancelación', aplicada: columna('clientes', 'regimen_fiscal') },
 ];
 
 (async () => {
