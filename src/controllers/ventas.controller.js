@@ -73,7 +73,7 @@ async function registrarVenta(conn, opts) {
 
 async function detalle(conn, idPap, id) {
   const [cab] = await conn.query(
-    `SELECT v.*, co.folio AS folio_cotizacion, c.codigo AS codigo_cliente, c.nombre AS cliente, c.rfc AS rfc_cliente, u.nombre AS vendio,
+    `SELECT v.*, co.folio AS folio_cotizacion, c.codigo AS codigo_cliente, c.nombre AS cliente, c.rfc AS rfc_cliente, c.email AS email_cliente, u.nombre AS vendio,
             c.razon_social AS razon_social_cliente, c.regimen_fiscal AS regimen_cliente, c.codigo_postal_fiscal AS cp_cliente, c.uso_cfdi AS uso_cliente,
             sf.id_solicitud, sf.estado_cfdi, sf.uuid, fg.folio AS folio_global, fg.uuid AS uuid_global
      FROM ventas v
@@ -292,6 +292,22 @@ async function cancelarFactura(req, res) {
   res.json({ mensaje: r.estado === 'cancelada' ? 'Factura cancelada ante el SAT' : 'Cancelación solicitada: el cliente tiene que aceptarla', estado: r.estado });
 }
 
+// POST /api/ventas/:id/factura/enviar { email } — Facturama manda el PDF y el XML al correo del cliente
+async function enviarFactura(req, res) {
+  const idPap = pid(req);
+  const venta = await detalle(pool, idPap, req.params.id);
+  const sf = await solicitudDe(idPap, req.params.id);
+  if (sf.estado_cfdi !== 'timbrada') throw new HttpError(409, 'Solo se envía una factura timbrada');
+  const para = String(req.body.email || (venta.codigo_cliente !== 'PG' ? venta.email_cliente : '') || '').trim();
+  if (!para) throw new HttpError(400, 'Escribe a qué correo se envía la factura');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) throw new HttpError(400, 'Correo inválido');
+  const [[pap]] = await pool.query('SELECT nombre FROM papelerias WHERE id_papeleria = ?', [idPap]);
+  await pac.enviarCorreo(sf.id_cfdi_pac, para, `Factura de su compra en ${pap.nombre} (venta ${venta.folio})`,
+    'Factura de PRUEBA sin validez fiscal, generada con el sistema CRCASA.');
+  await bitacora(req.usuario, 'Enviar factura por correo', `Venta ${venta.folio} · UUID ${sf.uuid} · ${para}`);
+  res.json({ mensaje: `Factura enviada a ${para}` });
+}
+
 // GET /api/ventas/:id/factura/pdf | /xml — descarga el archivo que generó el PAC
 async function archivoFactura(req, res) {
   const formato = req.params.formato;
@@ -304,4 +320,4 @@ async function archivoFactura(req, res) {
   res.send(buf);
 }
 
-module.exports = { registrarVenta, listar, obtener, crear, entregar, cancelar, solicitarFactura, factura, timbrarFactura, cancelarFactura, archivoFactura, emisorDe };
+module.exports = { registrarVenta, listar, obtener, crear, entregar, cancelar, solicitarFactura, factura, timbrarFactura, cancelarFactura, enviarFactura, archivoFactura, emisorDe };

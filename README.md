@@ -156,6 +156,8 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 | POST | `/api/ventas/:id/entregar` · `/api/ventas/:id/solicitud-factura` | Todos |
 | GET / POST | `/api/ventas/:id/factura` · `/api/ventas/:id/factura/timbrar` · `/api/ventas/:id/factura/pdf\|xml` | Todos |
 | POST | `/api/ventas/:id/factura/cancelar` (motivo 02 o 03) | Admin |
+| POST | `/api/ventas/:id/factura/enviar` (Facturama manda el PDF y XML al correo) | Todos |
+| GET / POST | `/api/cotizaciones/:id/pdf` · `/api/cotizaciones/:id/enviar` (PDF adjunto por correo) | Todos |
 | GET | `/api/sat/catalogos` (regímenes, usos de CFDI, motivos de cancelación) | Todos |
 | GET | `/api/facturas` · `/api/facturas/global` · `/api/facturas/global/previa` | Admin |
 | POST | `/api/facturas/global` · `/api/facturas/global/:id/cancelar` (motivo 02 o 04) | Admin |
@@ -208,3 +210,9 @@ En el sandbox solo se aceptan los RFC de prueba del SAT; los RFC de los clientes
 2. Commits pequeños y claros.
 3. Subir la rama y abrir un **Pull Request** en GitHub; otro integrante lo revisa antes del merge.
 4. Antes de empezar a trabajar: `git checkout main && git pull`
+
+## Envío por correo
+
+- **Facturas:** las manda Facturama (botón *Enviar* en la ventana de la factura timbrada); no requiere configuración extra. Facturama permite enviar el mismo CFDI hasta 5 veces cada 12 horas.
+- **Cotizaciones:** se mandan en PDF por SMTP. Hay que configurar en Vercel (o en `.env`) `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` y, opcional, `SMTP_FROM`. Con Gmail: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER` = la cuenta y `SMTP_PASS` = una *contraseña de aplicación* (requiere verificación en dos pasos). Sin esa configuración el botón avisa y la cotización se puede descargar en PDF.
+

@@ -164,4 +164,15 @@ async function cancelar(idPac, motivo, uuidSustituto) {
   return { estado: estado === 'canceled' ? 'cancelada' : 'en_proceso', mensaje: r && r.Message };
 }
 
-module.exports = { armarCfdi, armarGlobal, timbrar, descargar, cancelar };
+// Envía el CFDI (PDF y XML) por correo desde Facturama. En la API Multiemisor el tipo es issuedLite.
+// Facturama permite enviar el mismo CFDI hasta 5 veces cada 12 horas.
+async function enviarCorreo(idPac, email, asunto, comentario) {
+  const q = new URLSearchParams({ CfdiType: 'issuedLite', CfdiId: idPac, Email: email });
+  if (asunto) q.set('Subject', asunto);
+  if (comentario) q.set('Comments', comentario);
+  const r = await llamar('POST', `/Cfdi?${q}`);
+  if (r && r.success === false) throw new HttpError(502, `Facturama no envió el correo: ${r.msj || r.Message || 'sin detalle'}`);
+  return r;
+}
+
+module.exports = { armarCfdi, armarGlobal, timbrar, descargar, cancelar, enviarCorreo };

@@ -34,6 +34,19 @@
     <p class="form-text mt-2">Las cotizaciones no afectan el inventario. Al convertirlas en venta se revisa la existencia y se descuenta.</p>
   </main>
 
+  <div class="modal fade" id="modal-enviar" tabindex="-1"><div class="modal-dialog"><form class="modal-content" id="form-enviar" novalidate>
+    <div class="modal-header"><h5 class="modal-title">Enviar cotización #<span id="env-folio"></span> por correo</h5>
+      <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-body">
+      <p class="small text-muted mb-2">Se manda la cotización en PDF (la misma que se imprime) a nombre de la papelería.</p>
+      <label class="form-label">Correo del cliente</label>
+      <input type="email" name="email" class="form-control" required placeholder="cliente@correo.com">
+      <div class="form-text" id="env-ayuda"></div>
+    </div>
+    <div class="modal-footer"><button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancelar</button>
+      <button class="btn btn-primary" id="env-boton"><i class="bi bi-envelope"></i> Enviar</button></div>
+  </form></div></div>
+
   <div class="modal fade" id="modal-convertir" tabindex="-1"><div class="modal-dialog"><form class="modal-content" id="form-convertir">
     <div class="modal-header"><h5 class="modal-title">Convertir cotización #<span id="conv-folio"></span> en venta</h5>
       <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -73,6 +86,8 @@
           <td>${fechaCorta(c.vigencia)}</td><td>${badgeEstado(c.estado)}${c.motivo_cancelacion ? `<br><small class="text-muted">${esc(c.motivo_cancelacion)}</small>` : ''}</td>
           <td class="text-end text-nowrap">
             <a class="btn btn-sm btn-outline-secondary" href="/nota.html?tipo=cotizacion&id=${c.id_cotizacion}" target="_blank" title="Ver / imprimir"><i class="bi bi-printer"></i></a>
+            <button class="btn btn-sm btn-outline-danger" data-pdf="${i}" title="Descargar PDF"><i class="bi bi-file-earmark-pdf"></i></button>
+            ${c.estado !== 'cancelada' ? `<button class="btn btn-sm btn-outline-primary" data-enviar="${i}" title="Enviar por correo"><i class="bi bi-envelope"></i></button>` : ''}
             ${c.estado === 'vigente' ? `
               <a class="btn btn-sm btn-outline-primary" href="/venta.html?cotizacion=${c.id_cotizacion}" title="Editar"><i class="bi bi-pencil"></i></a>
               <button class="btn btn-sm btn-success" data-convertir="${i}" title="Convertir en venta"><i class="bi bi-cash-coin"></i></button>
@@ -82,6 +97,27 @@
     }
 
     document.getElementById('tabla').addEventListener('click', async (e) => {
+      const pdfBtn = e.target.closest('[data-pdf]');
+      const envBtn = e.target.closest('[data-enviar]');
+      if (pdfBtn) {
+        const c = filas[pdfBtn.dataset.pdf];
+        try { await API.descargar(`/cotizaciones/${c.id_cotizacion}/pdf`); } catch (err) { avisarError(err); }
+        return;
+      }
+      if (envBtn) {
+        actual = filas[envBtn.dataset.enviar];
+        const f = document.getElementById('form-enviar');
+        f.reset(); f.classList.remove('was-validated');
+        document.getElementById('env-folio').textContent = actual.folio;
+        try {
+          const det = await API.get(`/cotizaciones/${actual.id_cotizacion}`);
+          f.email.value = det.email_cliente || '';
+          document.getElementById('env-ayuda').textContent = det.email_cliente
+            ? `Es el correo registrado de ${det.cliente}; puedes cambiarlo.` : `${det.cliente} no tiene correo registrado.`;
+        } catch (err) { return avisarError(err); }
+        modalEnviar.show();
+        return;
+      }
       const conv = e.target.closest('[data-convertir]');
       const canc = e.target.closest('[data-cancelar]');
       if (conv) {
@@ -98,6 +134,20 @@
         if (motivo === null) return;
         try { avisar((await API.post(`/cotizaciones/${c.id_cotizacion}/cancelar`, { motivo: motivo.trim() || undefined })).mensaje); cargar(); } catch (err) { avisarError(err); }
       }
+    });
+
+    const modalEnviar = new bootstrap.Modal(document.getElementById('modal-enviar'));
+    document.getElementById('form-enviar').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const f = e.target, b = document.getElementById('env-boton');
+      if (!f.checkValidity()) { f.classList.add('was-validated'); return; }
+      const original = b.innerHTML;
+      b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span> Enviando…';
+      try {
+        avisar((await API.post(`/cotizaciones/${actual.id_cotizacion}/enviar`, { email: f.email.value.trim() })).mensaje);
+        modalEnviar.hide();
+      } catch (err) { avisarError(err); }
+      finally { b.disabled = false; b.innerHTML = original; }
     });
 
     document.getElementById('form-convertir').addEventListener('submit', async (e) => {

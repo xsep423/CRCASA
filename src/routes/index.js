@@ -74,6 +74,8 @@ router.post('/cotizaciones', todos, m(cotizaciones.crear));
 router.put('/cotizaciones/:id', todos, m(cotizaciones.actualizar));
 router.post('/cotizaciones/:id/cancelar', todos, m(cotizaciones.cancelar));
 router.post('/cotizaciones/:id/convertir', todos, m(cotizaciones.convertir));
+router.get('/cotizaciones/:id/pdf', todos, m(cotizaciones.pdf));
+router.post('/cotizaciones/:id/enviar', todos, m(cotizaciones.enviar));
 
 // ---------- Ventas (restan existencia) ----------
 router.get('/ventas', todos, m(ventas.listar));
@@ -85,6 +87,7 @@ router.get('/ventas/:id/factura', todos, m(ventas.factura));
 router.post('/ventas/:id/factura/timbrar', todos, m(ventas.timbrarFactura));
 router.get('/ventas/:id/factura/:formato', todos, m(ventas.archivoFactura));
 router.post('/ventas/:id/factura/cancelar', soloAdmin, m(ventas.cancelarFactura));
+router.post('/ventas/:id/factura/enviar', todos, m(ventas.enviarFactura));
 
 // Facturación: catálogos del SAT, facturas emitidas y factura global (público en general)
 router.get('/sat/catalogos', todos, m(facturas.catalogos));
