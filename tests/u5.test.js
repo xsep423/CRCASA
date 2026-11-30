@@ -30,7 +30,7 @@ const pacFalso = http.createServer((req, res) => {
         if (Math.abs(base + it.Taxes[0].Total - it.Total) > 0.001) return responder(400, { Message: 'Total no cuadra' });
       }
       return responder(201, { Id: 'pac-' + recibidos.length, Total: c.Items.reduce((s, i) => s + i.Total, 0),
-        Complement: { TaxStamp: { Uuid: `6F1D3C2A-0000-4000-8000-00000000000${recibidos.length}` } } });
+        Complement: { TaxStamp: { Uuid: `6F1D3C2A-0000-4000-8000-${String(recibidos.length).padStart(12, "0")}` } } });
     }
     const cancel = /^\/api-lite\/cfdis\/([^?]+)\?(.+)$/.exec(req.url);
     if (req.method === 'DELETE' && cancel) {
@@ -359,4 +359,20 @@ test('factura global: junta las ventas sin factura, a PUBLICO EN GENERAL, un con
   assert.ok(!recibidos.at(-1).Items.some((i) => i.IdentificationNumber === String(v1.folio)));
   const lista = (await api('adm', 'GET', '/facturas/global')).data;
   assert.deepEqual(lista.slice(0, 2).map((x) => x.estado), ['timbrada', 'cancelada']);
+});
+
+test('si el PAC rechaza la factura se corrigen los datos; al refacturar no queda el motivo de la cancelación anterior', async () => {
+  const v = (await api('caj', 'POST', '/ventas', { id_cliente: clientePrueba, partidas: [{ id_producto: prod, cantidad: 1 }] })).data.venta;
+  await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, { ...datosFiscales, rfc: 'XYZ010101AB1' });
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`)).status, 502);
+  assert.equal((await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data.estado_cfdi, 'error');
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, datosFiscales)).status, 201);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`)).status, 200);
+  await api('adm', 'POST', `/ventas/${v.id_venta}/factura/cancelar`, { motivo: '02' });
+  await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, datosFiscales);
+  await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`);
+  const sf = (await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data;
+  assert.equal(sf.estado_cfdi, 'timbrada');
+  assert.equal(sf.motivo_cancelacion, null);
+  assert.ok(sf.uuid_cancelado);
 });

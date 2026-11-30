@@ -171,7 +171,8 @@ async function solicitarFactura(req, res) {
   // Una venta de mostrador ("Público en general") también se factura si el cliente regresa con su ticket:
   // se capturan sus datos fiscales para esa factura (no se guardan en "Público en general").
   const esPublico = venta.codigo_cliente === 'PG';
-  if (venta.id_solicitud && venta.estado_cfdi !== 'cancelada') throw new HttpError(409, 'Esta venta ya tiene una solicitud de factura');
+  // Se pueden volver a capturar los datos si la factura se canceló o si el PAC la rechazó (por ejemplo, un C.P. equivocado)
+  if (venta.id_solicitud && !['cancelada', 'error'].includes(venta.estado_cfdi)) throw new HttpError(409, 'Esta venta ya tiene una solicitud de factura');
   if (venta.folio_global) {
     throw new HttpError(409, `Esta venta ya se reportó en la factura global G-${venta.folio_global}. Para hacerle factura al cliente hay que cancelar la global con el motivo 04 (Operación nominativa relacionada en una factura global) y volver a emitirla sin esta venta`);
   }
@@ -190,10 +191,11 @@ async function solicitarFactura(req, res) {
   });
   let id;
   if (venta.id_solicitud) {
-    // Factura cancelada (por ejemplo, con datos equivocados): se vuelve a solicitar con los datos corregidos
+    // Factura cancelada o rechazada por el PAC: se vuelve a solicitar con los datos corregidos (el UUID cancelado se conserva)
     await pool.query(
       `UPDATE solicitudes_factura SET rfc=?, razon_social=?, uso_cfdi=?, regimen_fiscal=?, codigo_postal=?, id_usuario=?, fecha=NOW(),
-              estado_cfdi='pendiente', uuid=NULL, id_cfdi_pac=NULL, fecha_timbrado=NULL, mensaje_pac=NULL
+              estado_cfdi='pendiente', uuid=NULL, id_cfdi_pac=NULL, fecha_timbrado=NULL, mensaje_pac=NULL,
+              motivo_cancelacion=NULL, fecha_cancelacion=NULL
        WHERE id_solicitud = ?`, [d.rfc, d.razon_social, d.uso_cfdi, d.regimen_fiscal, d.codigo_postal, req.usuario.id, venta.id_solicitud]);
     id = venta.id_solicitud;
   } else {
