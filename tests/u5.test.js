@@ -10,6 +10,7 @@ const ExcelJS = require('exceljs');
 // PAC simulado: misma ruta y forma de respuesta que el sandbox de Facturama
 const recibidos = [];
 const cancelaciones = [];
+const correosPac = [];
 const pacFalso = http.createServer((req, res) => {
   let cuerpo = '';
   req.on('data', (c) => { cuerpo += c; });
@@ -31,6 +32,11 @@ const pacFalso = http.createServer((req, res) => {
       }
       return responder(201, { Id: 'pac-' + recibidos.length, Total: c.Items.reduce((s, i) => s + i.Total, 0),
         Complement: { TaxStamp: { Uuid: `6F1D3C2A-0000-4000-8000-${String(recibidos.length).padStart(12, "0")}` } } });
+    }
+    if (req.method === 'POST' && req.url.startsWith('/Cfdi?')) {
+      const q = Object.fromEntries(new URLSearchParams(req.url.split('?')[1]));
+      correosPac.push(q);
+      return responder(200, { success: true, msj: 'Se envió el correo' });
     }
     const cancel = /^\/api-lite\/cfdis\/([^?]+)\?(.+)$/.exec(req.url);
     if (req.method === 'DELETE' && cancel) {
@@ -375,4 +381,44 @@ test('si el PAC rechaza la factura se corrigen los datos; al refacturar no queda
   assert.equal(sf.estado_cfdi, 'timbrada');
   assert.equal(sf.motivo_cancelacion, null);
   assert.ok(sf.uuid_cancelado);
+});
+
+
+test('la factura timbrada se envía por correo desde Facturama al correo del cliente', async () => {
+  const v = (await api('caj', 'POST', '/ventas', { id_cliente: clientePrueba, partidas: [{ id_producto: prod, cantidad: 1 }] })).data.venta;
+  await api('caj', 'POST', `/ventas/${v.id_venta}/solicitud-factura`, datosFiscales);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/enviar`, { email: 'cliente@pruebas.com' })).status, 409);
+  await api('caj', 'POST', `/ventas/${v.id_venta}/factura/timbrar`);
+  assert.equal((await api('caj', 'POST', `/ventas/${v.id_venta}/factura/enviar`, { email: 'no-es-correo' })).status, 400);
+  const r = await api('caj', 'POST', `/ventas/${v.id_venta}/factura/enviar`, { email: 'cliente@pruebas.com' });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  const sf = (await api('caj', 'GET', `/ventas/${v.id_venta}/factura`)).data;
+  const enviado = correosPac.at(-1);
+  assert.equal(enviado.CfdiType, 'issuedLite');
+  assert.equal(enviado.CfdiId, sf.id_cfdi_pac);
+  assert.equal(enviado.Email, 'cliente@pruebas.com');
+});
+
+test('la cotización se descarga en PDF y se envía por correo con el PDF adjunto', async () => {
+  const correo = require('../src/services/correo');
+  const cot = (await api('caj', 'POST', '/cotizaciones', { id_cliente: clientePrueba, partidas: [{ id_producto: prod, cantidad: 3 }] })).data;
+  const id = cot.id_cotizacion || cot.cotizacion?.id_cotizacion;
+  const pdf = await api('caj', 'GET', `/cotizaciones/${id}/pdf`);
+  assert.equal(pdf.status, 200);
+  assert.equal(pdf.data.subarray(0, 4).toString(), '%PDF');
+  const antes = process.env.SMTP_HOST;
+  delete process.env.SMTP_HOST;
+  assert.equal((await api('caj', 'POST', `/cotizaciones/${id}/enviar`, { email: 'compras@escuela.mx' })).status, 503);
+  process.env.SMTP_HOST = 'json';
+  try {
+    assert.equal((await api('caj', 'POST', `/cotizaciones/${id}/enviar`, { email: 'mal' })).status, 400);
+    const r = await api('caj', 'POST', `/cotizaciones/${id}/enviar`, { email: 'compras@escuela.mx' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    const m = correo.enviados.at(-1);
+    assert.equal(m.to[0].address, 'compras@escuela.mx');
+    assert.match(m.subject, /Cotización \d+/);
+    assert.equal(m.attachments[0].contentType, 'application/pdf');
+  } finally {
+    if (antes === undefined) delete process.env.SMTP_HOST; else process.env.SMTP_HOST = antes;
+  }
 });

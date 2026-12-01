@@ -70,6 +70,13 @@
           <dt class="col-sm-3">Folio fiscal (UUID)</dt><dd class="col-sm-9 font-monospace" id="fac-uuid">—</dd>
         </dl>
         <div class="alert alert-danger py-2 small d-none" id="fac-error"></div>
+        <div class="border rounded p-2 mb-2 d-none" id="fac-enviar-caja">
+          <label class="form-label small mb-1">Enviar la factura (PDF y XML) por correo</label>
+          <div class="d-flex gap-2">
+            <input type="email" class="form-control form-control-sm" id="fac-email" placeholder="cliente@correo.com">
+            <button type="button" class="btn btn-sm btn-primary text-nowrap" id="fac-enviar"><i class="bi bi-envelope"></i> Enviar</button>
+          </div>
+        </div>
         <div class="border rounded p-2 bg-light d-none" id="fac-cancelar-caja">
           <label class="form-label small mb-1">Cancelar la factura ante el SAT · motivo</label>
           <div class="d-flex gap-2">
@@ -203,6 +210,8 @@
       $('fac-refacturar').classList.toggle('d-none', !((cancelada && sf.motivo_cancelacion === '02') || rechazada));
       $('fac-refacturar').innerHTML = rechazada ? '<i class="bi bi-pencil"></i> Corregir datos' : '<i class="bi bi-arrow-repeat"></i> Volver a facturar';
       $('fac-cancelar-caja').classList.toggle('d-none', !(timbrada && ES_ADMIN()));
+      $('fac-enviar-caja').classList.toggle('d-none', !timbrada);
+      if (timbrada) $('fac-email').value = actual.codigo_cliente !== 'PG' ? actual.email_cliente || '' : '';
       document.querySelectorAll('[data-archivo]').forEach((b) => b.classList.toggle('d-none', !timbrada));
     }
 
@@ -247,6 +256,14 @@
     });
 
     $('fac-refacturar').addEventListener('click', () => llenarCaptura());
+
+    $('fac-enviar').addEventListener('click', async (e) => {
+      const b = e.currentTarget, original = b.innerHTML;
+      b.disabled = true; b.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
+      try { avisar((await API.post(`/ventas/${actual.id_venta}/factura/enviar`, { email: $('fac-email').value.trim() })).mensaje); }
+      catch (err) { avisarError(err); }
+      finally { b.disabled = false; b.innerHTML = original; }
+    });
 
     $('fac-cancelar').addEventListener('click', async () => {
       const motivo = $('fac-motivo').value;

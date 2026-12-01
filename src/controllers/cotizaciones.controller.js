@@ -7,6 +7,8 @@ const calc = require('../services/calculos');
 const { registrarVenta } = require('./ventas.controller');
 const { pid } = require('../middleware/auth');
 const { siguienteFolio, bitacora } = require('../services/registro');
+const { pdfCotizacion, fechaSola } = require('../services/pdfCotizacion');
+const correo = require('../services/correo');
 
 // Una cotización NUNCA se borra. Si pasa su fecha de vigencia sin convertirse en venta,
 // queda como cancelada (con el motivo) y sigue apareciendo en el historial.
@@ -18,7 +20,7 @@ const actualizarVencidas = (conn = pool) =>
 
 async function detalle(conn, idPap, id) {
   const [cab] = await conn.query(
-    `SELECT co.*, c.codigo AS codigo_cliente, c.nombre AS cliente, u.nombre AS capturo,
+    `SELECT co.*, c.codigo AS codigo_cliente, c.nombre AS cliente, c.email AS email_cliente, u.nombre AS capturo,
             v.id_venta, v.folio AS folio_venta
      FROM cotizaciones co
      JOIN clientes c ON c.id_cliente = co.id_cliente
@@ -158,4 +160,44 @@ async function convertir(req, res) {
   res.status(201).json({ mensaje: 'Cotización convertida en venta', id_venta: idVenta, folio: v.folio });
 }
 
-module.exports = { listar, obtener, crear, actualizar, cancelar, convertir };
+async function papeleriaDe(idPap) {
+  const [rows] = await pool.query('SELECT nombre, giro, direccion, telefono, rfc FROM papelerias WHERE id_papeleria = ?', [idPap]);
+  return rows[0];
+}
+
+// GET /api/cotizaciones/:id/pdf — la cotización en PDF para descargarla o mandarla por WhatsApp
+async function pdf(req, res) {
+  await actualizarVencidas();
+  const cot = await detalle(pool, pid(req), req.params.id);
+  const buf = await pdfCotizacion(cot, await papeleriaDe(pid(req)));
+  res.set('Content-Type', 'application/pdf');
+  res.set('Content-Disposition', `attachment; filename="Cotizacion-${cot.folio}.pdf"`);
+  res.send(buf);
+}
+
+// POST /api/cotizaciones/:id/enviar { email } — manda la cotización en PDF al correo del cliente.
+// Si no se indica el correo, se usa el que tiene guardado el cliente.
+async function enviar(req, res) {
+  await actualizarVencidas();
+  const idPap = pid(req);
+  const cot = await detalle(pool, idPap, req.params.id);
+  if (cot.estado === 'cancelada') throw new HttpError(409, 'La cotización está cancelada; no se envía');
+  const para = String(req.body.email || cot.email_cliente || '').trim();
+  if (!para) throw new HttpError(400, 'El cliente no tiene correo registrado: escribe a qué correo se envía');
+  if (!correo.correoValido(para)) throw new HttpError(400, 'Correo inválido');
+  const pap = await papeleriaDe(idPap);
+  const buf = await pdfCotizacion(cot, pap);
+  const total = `$${Number(cot.total).toLocaleString('es-MX', { minimumFractionDigits: 2 })}`;
+  const vigencia = fechaSola(cot.vigencia);
+  await correo.enviar({
+    para,
+    nombreRemitente: pap.nombre,
+    asunto: `Cotización ${cot.folio} de ${pap.nombre}`,
+    texto: `Hola, ${cot.cliente}:\n\nTe enviamos la cotización folio ${cot.folio} por ${total}, vigente hasta el ${vigencia}. La encontrarás en el PDF adjunto.\n\nLos precios están sujetos a existencia al momento de la compra.\n\n${pap.nombre}${pap.telefono ? ` · Tel. ${pap.telefono}` : ''}`,
+    adjuntos: [{ filename: `Cotizacion-${cot.folio}.pdf`, content: buf, contentType: 'application/pdf' }],
+  });
+  await bitacora(req.usuario, 'Enviar cotización por correo', `Cotización ${cot.folio} · ${para}`);
+  res.json({ mensaje: `Cotización ${cot.folio} enviada a ${para}` });
+}
+
+module.exports = { listar, obtener, crear, actualizar, cancelar, convertir, pdf, enviar };
