@@ -145,6 +145,8 @@ El menú es una barra lateral con tres grupos: **Mostrador** (Vender, Cotizacion
 
 **Fotos de productos.** En *Productos → Editar*, el botón *Elegir o tomar foto* abre la cámara en el celular o un archivo en la computadora; la foto se reduce en el navegador (400 px, WebP, ~30 KB) y se guarda en la base (Vercel no tiene disco). Se ven en la ventana *Productos* de Vender (mosaicos), en las sugerencias del buscador, en la venta y en la lista de productos. Si un producto no tiene foto se muestra un ícono de lo que es (cuaderno, pluma, USB...) con el color de su clasificación.
 
+Los 112 productos del catálogo de prueba traen **fotos reales** en `database/fotos/<código>.webp` (de Wikimedia Commons, con licencia libre; autores y licencias en [`database/fotos/CREDITOS.md`](database/fotos/CREDITOS.md)). `npm run cargar-bd` y `npm run simular` las ponen solas; para ponerlas en una base que ya existe sin tocar nada más: `npm run cargar-fotos` (o `-- --env .env.tidb` para la nube). Solo se ponen a productos **sin foto**, así que no borran las que el administrador tomó con el celular; `--reemplazar` las cambia todas.
+
 **Nada que aparezca en reportes se borra.** Productos, clientes y proveedores se *deshabilitan*: dejan de aparecer para vender, cotizar o comprar, pero sus ventas, compras y kárdex se conservan, y el administrador los puede volver a habilitar (filtro *Activos / Deshabilitados / Todos*). Una clasificación solo se puede eliminar si nunca tuvo productos.
 
 ## API
@@ -194,12 +196,13 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 
 ## Simulación de uso (datos de demostración)
 
-`npm run simular` llena la base con 30 días de operación realista de las papelerías 1, 2 y 3: catálogo de 112 productos en las 4 clasificaciones, 5 proveedores, clientes frecuentes, 2 cajeros por papelería (turno de mañana y de tarde, contraseña `Caja2026xx`), aperturas y cortes de caja, ventas con cambio, pedidos para recoger, cotizaciones (convertidas, vigentes y vencidas), solicitudes de factura, cancelaciones, salidas de efectivo y compras a proveedores. Hoy se simula hasta la hora actual, así que la caja del turno en curso queda abierta.
+`npm run simular` llena la base con 30 días de operación realista de las papelerías 1, 2 y 3: catálogo de 112 productos en las 4 clasificaciones, 5 proveedores, clientes frecuentes, 2 cajeros por papelería (turno de mañana y de tarde, contraseña `Caja2026xx`), aperturas y cortes de caja, ventas con cambio, pedidos para recoger, cotizaciones (convertidas, vigentes y vencidas), solicitudes de factura, cancelaciones, salidas de efectivo y compras a proveedores. Hoy se simula hasta la hora actual, así que la caja del turno en curso queda abierta. Al final pone las fotos reales de los productos que no tengan foto.
 
 ```bash
 npm run migrar                                       # si la base ya existía
 npm run simular -- --reiniciar                       # base local (.env)
 npm run simular -- --env .env.tidb --reiniciar       # base de la nube
+npm run cargar-fotos -- --env .env.tidb              # solo las fotos, sin simular nada
 ```
 
 `--reiniciar` borra antes las ventas, cotizaciones, compras, cajas, kárdex y bitácora de esas papelerías (conserva productos, clientes, proveedores y usuarios). Opciones: `--dias 30`, `--papelerias 1,2`, `--semilla 2026` (misma semilla = mismos datos).
