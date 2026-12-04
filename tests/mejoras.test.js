@@ -180,3 +180,66 @@ test('la bitácora registra las acciones importantes', async () => {
   for (const a of ['Cancelar venta', 'Registrar compra', 'Abrir caja', 'Salida de efectivo', 'Corte de caja', 'Cambiar contraseña']) assert.ok(acciones.includes(a), a);
   assert.equal((await api('caj', 'GET', '/bitacora')).status, 403);
 });
+
+test('productos, clientes y proveedores no se borran: se deshabilitan y se pueden volver a habilitar', async () => {
+  // Ya no existe el borrado
+  assert.equal((await api('adm', 'DELETE', `/productos/${prod}`)).status, 404);
+  const cli = (await api('adm', 'POST', '/clientes', { nombre: `Cliente historial ${s}` })).data.id;
+  const prov = (await api('adm', 'POST', '/proveedores', { nombre: `Proveedor estado ${s}` })).data.id;
+  // Solo el administrador cambia el estado
+  assert.equal((await api('caj', 'PUT', `/productos/${prod}/estado`, { activo: false })).status, 403);
+
+  assert.equal((await api('adm', 'PUT', `/productos/${prod}/estado`, { activo: false })).status, 200);
+  const activos = (await api('adm', 'GET', '/productos')).data;
+  assert.ok(!activos.some((p) => p.id_producto === prod), 'deshabilitado no aparece para vender');
+  const desh = (await api('adm', 'GET', '/productos?estado=deshabilitados')).data;
+  assert.ok(desh.some((p) => p.id_producto === prod && p.activo === 0));
+  // el capturista no puede pedir los deshabilitados
+  assert.ok(!(await api('caj', 'GET', '/productos?estado=deshabilitados')).data.some((p) => p.id_producto === prod));
+  // un producto deshabilitado no se puede vender
+  const v = await api('caj', 'POST', '/ventas', { id_cliente: pg, partidas: [{ id_producto: prod, cantidad: 1 }] });
+  assert.notEqual(v.status, 201);
+  // su kárdex se sigue consultando
+  assert.equal((await api('adm', 'GET', `/productos/${prod}/movimientos`)).status, 200);
+  assert.equal((await api('adm', 'PUT', `/productos/${prod}/estado`, { activo: true })).status, 200);
+  assert.ok((await api('adm', 'GET', '/productos')).data.some((p) => p.id_producto === prod));
+
+  assert.equal((await api('adm', 'PUT', `/clientes/${pg}/estado`, { activo: false })).status, 400, 'Público en general no se deshabilita');
+  assert.equal((await api('adm', 'PUT', `/clientes/${cli}/estado`, { activo: false })).status, 200);
+  assert.ok(!(await api('caj', 'GET', '/clientes')).data.some((c) => c.id_cliente === cli));
+  assert.ok((await api('adm', 'GET', '/clientes?estado=todos')).data.some((c) => c.id_cliente === cli));
+  await api('adm', 'PUT', `/clientes/${cli}/estado`, { activo: true });
+
+  assert.equal((await api('adm', 'PUT', `/proveedores/${prov}/estado`, { activo: false })).status, 200);
+  assert.ok(!(await api('adm', 'GET', '/proveedores')).data.some((p) => p.id_proveedor === prov));
+  assert.ok((await api('adm', 'GET', '/proveedores?estado=deshabilitados')).data.some((p) => p.id_proveedor === prov));
+
+  const bit = (await api('adm', 'GET', '/bitacora')).data;
+  const acciones = (Array.isArray(bit) ? bit : bit.registros || bit.filas || []).map((b) => b.accion);
+  assert.ok(acciones.includes('Deshabilitar producto') && acciones.includes('Habilitar producto'));
+});
+
+test('historial de compras del cliente (como el kárdex) y compras al proveedor', async () => {
+  const cli = (await api('adm', 'POST', '/clientes', { nombre: `Cliente compras ${s}`, porcentaje_descuento: 10 })).data.id;
+  const v1 = await api('caj', 'POST', '/ventas', { id_cliente: cli, partidas: [{ id_producto: prod, cantidad: 2 }] });
+  assert.equal(v1.status, 201, JSON.stringify(v1.data));
+  await api('caj', 'POST', '/ventas', { id_cliente: cli, partidas: [{ id_producto: prod, cantidad: 1 }] });
+  await api('caj', 'POST', '/cotizaciones', { id_cliente: cli, partidas: [{ id_producto: prod, cantidad: 5 }] });
+  const h = (await api('caj', 'GET', `/clientes/${cli}/historial`)).data;
+  assert.equal(h.resumen.compras, 2);
+  assert.equal(h.resumen.total, 135); // (100 - 10 %) + (50 - 10 %)
+  assert.equal(h.resumen.ahorro, 15);
+  assert.equal(h.resumen.promedio, 67.5);
+  assert.equal(h.ventas.length, 2);
+  assert.equal(h.cotizaciones.length, 1);
+  assert.equal(h.productos[0].codigo, 'MJ-1');
+  assert.equal(Number(h.productos[0].piezas), 3);
+
+  const prov = (await api('adm', 'POST', '/proveedores', { nombre: `Proveedor compras ${s}` })).data.id;
+  const c = await api('adm', 'POST', '/compras', { id_proveedor: prov, partidas: [{ id_producto: prod, cantidad: 4, costo_unitario: 20 }] });
+  assert.equal(c.status, 201, JSON.stringify(c.data));
+  const hp = (await api('adm', 'GET', `/proveedores/${prov}/compras`)).data;
+  assert.equal(hp.resumen.compras, 1);
+  assert.equal(hp.resumen.total, 80);
+  assert.equal((await api('caj', 'GET', `/proveedores/${prov}/compras`)).status, 403);
+});

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>CRCASA | Panel del administrador</title>
+  <title>CRCASA | Resumen del día</title>
   <link href="/vendor/bootstrap/css/bootstrap.min.css" rel="stylesheet">
   <link href="/vendor/icons/bootstrap-icons.min.css" rel="stylesheet">
   <link href="/css/estilos.css" rel="stylesheet">
@@ -11,7 +11,7 @@
 <body>
   <div id="nav"></div>
   <main class="container py-4">
-    <h1 class="h4 mb-3">Panel del administrador</h1>
+    <h1 class="h4 mb-3">Resumen del día</h1>
 
     <div class="row g-3 mb-4" id="tarjetas"></div>
 
@@ -86,7 +86,7 @@
       columnas: [{ campo: 'nombre', titulo: 'Nombre' }, { campo: 'descripcion', titulo: 'Descripción' },
         { campo: 'productos', titulo: 'Productos', clase: 'text-end' }],
       campos: [{ campo: 'nombre', etiqueta: 'Nombre', requerido: true }, { campo: 'descripcion', etiqueta: 'Descripción' }],
-      puedeEliminar: (c) => c.productos === 0,
+      puedeEliminar: (c) => Number(c.productos_todos) === 0,
     });
   </script>
 </body>

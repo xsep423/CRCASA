@@ -1,27 +1,31 @@
 const pool = require('../config/db');
 const { HttpError } = require('../utils/http');
-const { pid } = require('../middleware/auth');
+const { esAdmin, pid } = require('../middleware/auth');
 const { movimiento, bitacora } = require('../services/registro');
 const sat = require('../services/sat');
 
-const SELECT = `SELECT p.id_producto, p.codigo, p.nombre, p.descripcion, p.precio_venta, p.costo,
+const BASE = `SELECT p.id_producto, p.codigo, p.nombre, p.descripcion, p.precio_venta, p.costo,
                        p.existencia, p.existencia_minima, p.id_clasificacion, p.clave_sat, p.clave_unidad, c.nombre AS clasificacion,
-                       p.id_proveedor, pr.nombre AS proveedor
+                       p.id_proveedor, pr.nombre AS proveedor, p.activo
                 FROM productos p
                 JOIN clasificaciones c ON c.id_clasificacion = p.id_clasificacion
                 LEFT JOIN proveedores pr ON pr.id_proveedor = p.id_proveedor
-                WHERE p.activo = 1 AND p.id_papeleria = ?`;
+                WHERE p.id_papeleria = ?`;
+const SELECT = `${BASE} AND p.activo = 1`;
+// Filtro por estado: los deshabilitados solo los ve el administrador (para volver a habilitarlos)
+const FILTRO_ESTADO = { activos: ' AND p.activo = 1', deshabilitados: ' AND p.activo = 0', todos: '' };
 
 // GET /api/productos?buscar=&clasificacion=&bajo_minimo=1
 // "buscar" coincide con código o nombre, para que el capturista teclee lo que tenga a la mano.
 async function listar(req, res) {
   const { buscar, clasificacion, bajo_minimo } = req.query;
-  let sql = SELECT;
+  const estado = esAdmin(req.usuario) && FILTRO_ESTADO[req.query.estado] !== undefined ? req.query.estado : 'activos';
+  let sql = BASE + FILTRO_ESTADO[estado];
   const params = [pid(req)];
   if (buscar) { sql += ' AND (p.codigo LIKE ? OR p.nombre LIKE ?)'; params.push(`${buscar}%`, `%${buscar}%`); }
   if (clasificacion) { sql += ' AND p.id_clasificacion = ?'; params.push(clasificacion); }
   if (bajo_minimo) sql += ' AND p.existencia <= p.existencia_minima';
-  sql += ' ORDER BY p.nombre LIMIT 200';
+  sql += ' ORDER BY p.activo DESC, p.nombre LIMIT 500';
   const [rows] = await pool.query(sql, params);
   res.json(rows);
 }
@@ -100,10 +104,15 @@ async function actualizar(req, res) {
 }
 
 // DELETE /api/productos/:id (admin) — baja lógica para no romper ventas pasadas
-async function eliminar(req, res) {
-  const [r] = await pool.query('UPDATE productos SET activo = 0 WHERE id_producto = ? AND id_papeleria = ?', [req.params.id, pid(req)]);
-  if (!r.affectedRows) throw new HttpError(404, 'Producto no encontrado');
-  res.json({ mensaje: 'Producto dado de baja' });
+// PUT /api/productos/:id/estado {activo} — nunca se borra: sus ventas, compras y kárdex siguen en los reportes.
+// Deshabilitado ya no aparece para vender, cotizar ni comprar; se puede volver a habilitar.
+async function cambiarEstado(req, res) {
+  const activo = req.body.activo ? 1 : 0;
+  const [p] = await pool.query('SELECT codigo, nombre FROM productos WHERE id_producto = ? AND id_papeleria = ?', [req.params.id, pid(req)]);
+  if (!p.length) throw new HttpError(404, 'Producto no encontrado');
+  await pool.query('UPDATE productos SET activo = ? WHERE id_producto = ? AND id_papeleria = ?', [activo, req.params.id, pid(req)]);
+  await bitacora(req.usuario, activo ? 'Habilitar producto' : 'Deshabilitar producto', `${p[0].codigo} ${p[0].nombre}`, { idPapeleria: pid(req) });
+  res.json({ mensaje: `${p[0].nombre} ${activo ? 'habilitado' : 'deshabilitado'}` });
 }
 
 // GET /api/productos/:id/movimientos — kárdex: cada entrada y salida del producto
@@ -118,4 +127,4 @@ async function movimientos(req, res) {
   res.json({ producto: p[0], movimientos: rows });
 }
 
-module.exports = { listar, porCodigo, obtener, crear, actualizar, eliminar, movimientos };
+module.exports = { listar, porCodigo, obtener, crear, actualizar, cambiarEstado, movimientos };
