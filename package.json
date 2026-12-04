@@ -12,7 +12,8 @@
     "cargar-bd": "node scripts/cargar-bd.js",
     "migrar": "node scripts/migrar.js",
     "subir-csd": "node scripts/subir-csd.js",
-    "simular": "node scripts/simular-uso.js"
+    "simular": "node scripts/simular-uso.js",
+    "cargar-fotos": "node scripts/cargar-fotos.js"
   },
   "license": "MIT",
   "dependencies": {

@@ -9,6 +9,7 @@
 //  - Todo respeta las reglas del sistema: kárdex con la existencia resultante, folios consecutivos por papelería,
 //    descuento del cliente, cambio, efectivo esperado del corte y bitácora.
 //  - Hoy se simula hasta la hora actual: la caja del turno en curso queda ABIERTA.
+//  - Al final pone las fotos reales del catálogo (database/fotos) a los productos que no tienen foto.
 //
 // Uso:
 //   npm run simular                                   -> base de .env, papelerías 1, 2 y 3, últimos 30 días
@@ -26,6 +27,7 @@ require('dotenv').config({ path: path.resolve(__dirname, '..', opcion('env', '.e
 const bcrypt = require('bcryptjs');
 const pool = require('../src/config/db');
 const { PROVEEDORES, CATALOGO, CLIENTES, CAJEROS, SALIDAS } = require('./datos-simulacion');
+const { cargarFotos } = require('./fotos-catalogo');
 
 // Códigos postales de Tijuana para el domicilio fiscal de los clientes de la simulación
 const CP_TIJUANA = ['22000', '22010', '22105', '22180', '22200', '22320', '22420', '22440', '22510', '22640'];
@@ -605,6 +607,14 @@ async function simularPapeleria(conn, idPap, ahora) {
         await conn.rollback().catch(() => {});
         throw err;
       }
+    }
+    // Fotos reales del catálogo (database/fotos) a los productos que no tienen; también si la simulación se omitió
+    try {
+      const f = await cargarFotos(conn, { papelerias: PAPELERIAS });
+      console.log(`\nFotos de productos puestas: ${f.puestas}${f.conFoto ? ` (${f.conFoto} ya tenían foto)` : ''}`);
+    } catch (err) {
+      if (err.code !== 'ER_NO_SUCH_TABLE') throw err;
+      console.log('\nNo se pusieron fotos: falta la tabla de fotos (corre npm run migrar y luego npm run cargar-fotos).');
     }
   } finally {
     conn.release();
