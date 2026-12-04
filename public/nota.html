@@ -11,20 +11,33 @@
 <body>
   <div class="text-center my-3 no-print">
     <button class="btn btn-primary" onclick="print()"><i class="bi bi-printer"></i> Imprimir</button>
-    <button class="btn btn-outline-secondary" onclick="close()">Cerrar</button>
+    <span id="nota-cobrar"></span>
+    <button class="btn btn-outline-secondary" id="btn-cerrar">Cerrar</button>
   </div>
   <div class="nota shadow-sm" id="nota"><p class="text-muted">Cargando...</p></div>
   <script src="/vendor/bootstrap/js/bootstrap.bundle.min.js"></script>
   <script src="/js/app.js"></script>
   <script>
     requerirSesion();
+    const p = new URLSearchParams(location.search);
+    const tipo = p.get('tipo') === 'cotizacion' ? 'cotizacion' : 'venta';
+    // Cerrar: si la nota se abrió en otra pestaña la cierra; si el navegador no lo permite
+    // (Firefox solo deja cerrar pestañas abiertas por la página), regresa a la lista.
+    document.getElementById('btn-cerrar').addEventListener('click', () => {
+      window.close();
+      setTimeout(() => {
+        if (history.length > 1 && document.referrer.startsWith(location.origin)) history.back();
+        else location.href = tipo === 'venta' ? '/ventas.html' : '/cotizaciones.html';
+      }, 150);
+    });
     (async () => {
-      const p = new URLSearchParams(location.search);
-      const tipo = p.get('tipo') === 'cotizacion' ? 'cotizacion' : 'venta';
       try {
         const [d, pap] = await Promise.all([API.get(`/${tipo === 'venta' ? 'ventas' : 'cotizaciones'}/${p.get('id')}`), API.get('/papeleria')]);
         const folio = d.folio;
         document.title = `CRCASA | ${tipo === 'venta' ? 'Nota de venta' : 'Cotización'} ${folio}`;
+        if (tipo === 'cotizacion' && d.estado === 'vigente') {
+          document.getElementById('nota-cobrar').innerHTML = `<a class="btn btn-success" href="/venta.html?cotizacion=${p.get('id')}"><i class="bi bi-cash-coin"></i> Cobrar</a>`;
+        }
         document.getElementById('nota').innerHTML = `
           <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
             <div><h1 class="h4 mb-0" style="color:var(--crcasa)">${esc(pap.nombre || 'Papelería')}</h1>

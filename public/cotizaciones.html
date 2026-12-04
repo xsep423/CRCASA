@@ -90,7 +90,7 @@
             ${c.estado !== 'cancelada' ? `<button class="btn btn-sm btn-outline-primary" data-enviar="${i}" title="Enviar por correo"><i class="bi bi-envelope"></i></button>` : ''}
             ${c.estado === 'vigente' ? `
               <a class="btn btn-sm btn-outline-primary" href="/venta.html?cotizacion=${c.id_cotizacion}" title="Editar"><i class="bi bi-pencil"></i></a>
-              <button class="btn btn-sm btn-success" data-convertir="${i}" title="Convertir en venta"><i class="bi bi-cash-coin"></i></button>
+              <button class="btn btn-sm btn-success" data-convertir="${i}" title="Cobrar: convertir en venta"><i class="bi bi-cash-coin"></i> Cobrar</button>
               <button class="btn btn-sm btn-outline-danger" data-cancelar="${i}" title="Cancelar"><i class="bi bi-x-lg"></i></button>` : ''}
           </td></tr>`).join('') || '<tr><td colspan="9" class="text-center text-muted py-4">Sin cotizaciones</td></tr>';
       } catch (err) { avisarError(err); }
