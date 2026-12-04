@@ -6,10 +6,12 @@ const sat = require('../services/sat');
 
 const BASE = `SELECT p.id_producto, p.codigo, p.nombre, p.descripcion, p.precio_venta, p.costo,
                        p.existencia, p.existencia_minima, p.id_clasificacion, p.clave_sat, p.clave_unidad, c.nombre AS clasificacion,
-                       p.id_proveedor, pr.nombre AS proveedor, p.activo
+                       p.id_proveedor, pr.nombre AS proveedor, p.activo,
+                       UNIX_TIMESTAMP(img.actualizado) AS imagen_v
                 FROM productos p
                 JOIN clasificaciones c ON c.id_clasificacion = p.id_clasificacion
                 LEFT JOIN proveedores pr ON pr.id_proveedor = p.id_proveedor
+                LEFT JOIN imagenes_producto img ON img.id_producto = p.id_producto
                 WHERE p.id_papeleria = ?`;
 const SELECT = `${BASE} AND p.activo = 1`;
 // Filtro por estado: los deshabilitados solo los ve el administrador (para volver a habilitarlos)
@@ -127,4 +129,46 @@ async function movimientos(req, res) {
   res.json({ producto: p[0], movimientos: rows });
 }
 
-module.exports = { listar, porCodigo, obtener, crear, actualizar, cambiarEstado, movimientos };
+// ---------- Fotos ----------
+// La foto se reduce en el navegador (máx. 400 px) y llega como data URL. Se guarda en la base porque
+// Vercel no tiene disco permanente. La lista de productos solo trae imagen_v (fecha de la foto) y la
+// foto se pide aparte con ?v=imagen_v, así el navegador la guarda en caché y no la vuelve a bajar.
+const TIPOS_IMAGEN = ['image/webp', 'image/jpeg', 'image/png'];
+const MAX_IMAGEN = 300 * 1024; // 300 KB ya reducida
+
+// PUT /api/productos/:id/imagen {imagen: 'data:image/webp;base64,...'} (admin)
+async function subirImagen(req, res) {
+  const m = /^data:(image\/[a-z]+);base64,([A-Za-z0-9+/=]+)$/.exec(req.body.imagen || '');
+  if (!m || !TIPOS_IMAGEN.includes(m[1])) throw new HttpError(400, 'La foto debe ser una imagen WebP, JPG o PNG');
+  const datos = Buffer.from(m[2], 'base64');
+  if (datos.length > MAX_IMAGEN) throw new HttpError(413, 'La foto pesa demasiado (máximo 300 KB después de reducirla)');
+  const [p] = await pool.query('SELECT codigo, nombre FROM productos WHERE id_producto = ? AND id_papeleria = ?', [req.params.id, pid(req)]);
+  if (!p.length) throw new HttpError(404, 'Producto no encontrado');
+  await pool.query(
+    `INSERT INTO imagenes_producto (id_producto, tipo, datos, actualizado) VALUES (?, ?, ?, NOW())
+     ON DUPLICATE KEY UPDATE tipo = VALUES(tipo), datos = VALUES(datos), actualizado = NOW()`,
+    [req.params.id, m[1], datos]);
+  await bitacora(req.usuario, 'Foto de producto', `${p[0].codigo} ${p[0].nombre}`, { idPapeleria: pid(req) });
+  res.json({ mensaje: 'Foto guardada' });
+}
+
+// DELETE /api/productos/:id/imagen (admin) — quitar la foto no afecta ningún reporte
+async function quitarImagen(req, res) {
+  const [r] = await pool.query(
+    `DELETE i FROM imagenes_producto i JOIN productos p ON p.id_producto = i.id_producto
+     WHERE i.id_producto = ? AND p.id_papeleria = ?`, [req.params.id, pid(req)]);
+  if (!r.affectedRows) throw new HttpError(404, 'El producto no tiene foto');
+  res.json({ mensaje: 'Foto quitada' });
+}
+
+// GET /api/imagenes/producto/:id?v=... — sin sesión porque una etiqueta <img> no manda el token;
+// la foto de un producto no es un dato privado (es lo mismo que se ve en el mostrador).
+async function verImagen(req, res) {
+  const [r] = await pool.query('SELECT tipo, datos FROM imagenes_producto WHERE id_producto = ?', [req.params.id]);
+  if (!r.length) throw new HttpError(404, 'Sin foto');
+  res.set('Content-Type', r[0].tipo);
+  res.set('Cache-Control', req.query.v ? 'public, max-age=31536000, immutable' : 'no-cache');
+  res.send(r[0].datos);
+}
+
+module.exports = { listar, porCodigo, obtener, crear, actualizar, cambiarEstado, movimientos, subirImagen, quitarImagen, verImagen };

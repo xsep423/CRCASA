@@ -128,6 +128,15 @@ CREATE TABLE productos (
     REFERENCES proveedores(id_proveedor) ON UPDATE CASCADE ON DELETE SET NULL
 ) /*T![auto_id_cache] AUTO_ID_CACHE=1 */;
 
+-- Fotos de los productos (tabla aparte para que la lista de productos siga siendo ligera)
+CREATE TABLE imagenes_producto (
+  id_producto INT PRIMARY KEY,
+  tipo        VARCHAR(20) NOT NULL,
+  datos       MEDIUMBLOB NOT NULL,
+  actualizado DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_imagen_producto FOREIGN KEY (id_producto) REFERENCES productos(id_producto) ON DELETE CASCADE
+);
+
 -- ---------- COTIZACIONES (no afectan existencia) ----------
 CREATE TABLE cotizaciones (
   id_cotizacion        INT AUTO_INCREMENT PRIMARY KEY,

@@ -41,6 +41,7 @@
         contenedor: '#catalogo', endpoint: '/productos', id: 'id_producto', nombre: 'producto', textoNuevo: 'Nuevo producto',
         placeholder: 'Código o nombre', puedeCrear: ES_ADMIN(),
         columnas: [
+          { campo: 'imagen_v', titulo: '', clase: 'col-foto', formato: (v, f) => fotoProducto(f, 'chica') },
           { campo: 'codigo', titulo: 'Código', formato: (v) => `<code>${esc(v)}</code>` },
           { campo: 'nombre', titulo: 'Producto' },
           { campo: 'clasificacion', titulo: 'Clasificación' },
@@ -49,6 +50,8 @@
             formato: (v, f) => v <= f.existencia_minima ? `<span class="badge text-bg-danger" title="En o debajo del mínimo (${f.existencia_minima})">${v}</span>` : v },
         ],
         campos: [
+          { campo: 'imagen', etiqueta: 'Foto', tipo: 'imagen',
+            ayuda: 'Tómala con el celular o elige una de tu computadora; se reduce sola antes de guardarse.' },
           { campo: 'codigo', etiqueta: 'Código', requerido: true, col: 4 },
           { campo: 'nombre', etiqueta: 'Nombre', requerido: true, col: 8 },
           { campo: 'descripcion', etiqueta: 'Descripción', col: 12 },

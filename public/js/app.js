@@ -380,7 +380,18 @@ function Catalogo(cfg) {
   const modal = new bootstrap.Modal(modalEl);
   const form = modalEl.querySelector('form');
 
+  let imagenNueva; // undefined: sin cambio · data URL: foto nueva · null: quitar la foto
   function campoHTML(f, valor) {
+    if (f.tipo === 'imagen') {
+      return `<div class="col-12"><div class="d-flex align-items-center gap-3 campo-imagen">
+        <div class="vista-imagen">${editando ? fotoProducto(editando, 'grande') : '<span class="foto-prod sin-foto grande" style="--c:#adb5bd"><i class="bi bi-image"></i></span>'}</div>
+        <div>
+          <label class="btn btn-outline-primary btn-sm mb-1"><i class="bi bi-camera"></i> Elegir o tomar foto
+            <input type="file" accept="image/*" hidden data-imagen></label>
+          <button type="button" class="btn btn-sm btn-link text-danger mb-1 ${editando?.imagen_v ? '' : 'd-none'}" data-quitar-imagen>Quitar foto</button>
+          <div class="form-text mt-0">${f.ayuda || ''}</div>
+        </div></div></div>`;
+    }
     if (f.seccion) {
       return `<div class="col-12 mt-3"><h6 class="border-bottom pb-1 mb-1">${f.seccion}</h6>${f.ayuda ? `<div class="form-text mt-0">${f.ayuda}</div>` : ''}</div>`;
     }
@@ -405,10 +416,25 @@ function Catalogo(cfg) {
 
   function abrir(fila = null) {
     editando = fila;
+    imagenNueva = undefined;
     modalEl.querySelector('.modal-title').textContent = fila ? `Editar ${cfg.nombre}` : `Nuevo ${cfg.nombre}`;
     const campos = cfg.campos.filter((f) => !(f.soloEditar && !fila) && !(f.ocultarAlEditar && fila));
     modalEl.querySelector('.campos').innerHTML = campos.map((f) => campoHTML(f, fila ? fila[f.campo] : undefined)).join('');
     cfg.alAbrir?.(form, fila);
+    form.querySelector('[data-imagen]')?.addEventListener('change', async (e) => {
+      const archivo = e.target.files[0];
+      if (!archivo) return;
+      try {
+        imagenNueva = await reducirImagen(archivo);
+        form.querySelector('.vista-imagen').innerHTML = `<img class="foto-prod grande" src="${imagenNueva}" alt="">`;
+        form.querySelector('[data-quitar-imagen]').classList.remove('d-none');
+      } catch (err) { avisarError(err); }
+    });
+    form.querySelector('[data-quitar-imagen]')?.addEventListener('click', (e) => {
+      imagenNueva = editando?.imagen_v ? null : undefined;
+      form.querySelector('.vista-imagen').innerHTML = fotoProducto({ ...(editando || {}), imagen_v: null, nombre: form.nombre?.value }, 'grande');
+      e.target.classList.add('d-none');
+    });
     modal.show();
     setTimeout(() => form.querySelector('input:not([disabled]),select:not([disabled])')?.focus(), 300);
   }
@@ -423,6 +449,10 @@ function Catalogo(cfg) {
       const r = editando
         ? await API.put(`${cfg.endpoint}/${editando[cfg.id]}`, datos)
         : await API.post(cfg.endpoint, datos);
+      // La foto se guarda aparte, ya con el id del producto
+      const idGuardado = editando ? editando[cfg.id] : r.id;
+      if (imagenNueva) await API.put(`${cfg.endpoint}/${idGuardado}/imagen`, { imagen: imagenNueva });
+      if (imagenNueva === null) await API.del(`${cfg.endpoint}/${idGuardado}/imagen`);
       modal.hide();
       form.classList.remove('was-validated');
       avisar(r.mensaje || 'Guardado');
@@ -443,7 +473,7 @@ function Catalogo(cfg) {
       tbody.innerHTML = filas.length ? filas.map((f, i) => {
         const inactivo = cfg.estado && Number(f.activo) === 0;
         return `<tr class="${inactivo ? 'fila-inactiva' : ''}">
-        ${cfg.columnas.map((c, j) => `<td class="${c.clase || ''}">${c.formato ? c.formato(f[c.campo], f) : esc(f[c.campo])}${j === 1 && inactivo ? ' <span class="badge text-bg-secondary">Deshabilitado</span>' : ''}</td>`).join('')}
+        ${cfg.columnas.map((c, j) => `<td class="${c.clase || ''}">${c.formato ? c.formato(f[c.campo], f) : esc(f[c.campo])}${(c.campo === 'nombre' || (j === 1 && !cfg.columnas.some((x) => x.campo === 'nombre'))) && inactivo ? ' <span class="badge text-bg-secondary">Deshabilitado</span>' : ''}</td>`).join('')}
         <td class="text-end text-nowrap acciones">
           ${(cfg.acciones || []).map((a, k) => `<button class="btn btn-sm btn-outline-secondary" data-accion="${k}" data-i="${i}" title="${a.titulo || a.texto}"><i class="bi bi-${a.icono}"></i> ${a.texto}</button>`).join('')}
           ${!inactivo && (cfg.puedeEditar ? cfg.puedeEditar(f) : true) ? `<button class="btn btn-sm btn-outline-primary" data-editar="${i}" title="Editar"><i class="bi bi-pencil"></i></button>` : ''}
@@ -563,4 +593,51 @@ async function verComprasProveedor(id) {
         <td class="text-end">${c.productos}</td><td class="money">${dinero(c.total)}</td><td>${esc(c.usuario)}</td></tr>`).join('')
         || '<tr><td colspan="6" class="text-center text-muted py-3">Todavía no se le ha comprado</td></tr>'}</tbody></table>`;
   modal.show();
+}
+
+// ---------- Fotos de productos ----------
+// Si el producto no tiene foto se muestra un ícono según lo que es (cuaderno, pluma, USB...) con el color
+// de su clasificación, para que el catálogo se pueda recorrer con la vista aunque falten fotos.
+const ICONOS_PRODUCTO = [
+  [/cartucho/i, 'printer'], [/calculadora/i, 'calculator'], [/cuaderno|libreta|block|recibos/i, 'journal-text'],
+  [/marcatextos/i, 'highlighter'], [/bol[ií]grafo|plum[oó]n|marcador|corrector/i, 'pen'],
+  [/l[aá]piz|l[aá]pices|colores de madera|crayones|carboncillo|gises/i, 'pencil'],
+  [/goma|borrador/i, 'eraser'], [/tijeras|c[uú]ter/i, 'scissors'], [/regla|geometr[ií]a|comp[aá]s|tabla de corte/i, 'rulers'],
+  [/clips|grapas|broches|engrapadora|desengrapadora|perforadora/i, 'paperclip'], [/sobre/i, 'envelope'],
+  [/folder|carpeta|caja de archivo|separadores|protectores/i, 'folder2'], [/notas adhesivas|etiquetas/i, 'sticky'],
+  [/pincel/i, 'brush'], [/acuarela|pintura|plastilina/i, 'palette'], [/bastidor/i, 'easel'],
+  [/pegamento|sil[ií]c[oó]n|tinta|diamantina/i, 'droplet'], [/hojas|papel|cartulina|foami|opalina|forro/i, 'file-earmark'],
+  [/mapa/i, 'map'], [/lapicera/i, 'backpack'], [/memoria|hub/i, 'usb-drive'], [/microsd/i, 'sd-card'], [/mouse/i, 'mouse'],
+  [/teclado/i, 'keyboard'], [/cable|cargador|adaptador/i, 'plug'], [/aud[ií]fonos/i, 'headphones'], [/pilas/i, 'battery-full'],
+  [/funda|laptop|pantallas/i, 'laptop'], [/bocinas/i, 'speaker'], [/dvd|disco/i, 'disc'], [/l[aá]mpara/i, 'lamp'],
+  [/celular/i, 'phone'], [/cinta/i, 'tag'],
+];
+const COLORES_CLASIF = ['#2f6fb0', '#7254b8', '#c2560c', '#0f766e', '#b42363', '#4d7c0f', '#a16207', '#475569'];
+const COLOR_FIJO = { Escolar: '#2f6fb0', Oficina: '#7254b8', Arte: '#c2410c', 'Accesorios de cómputo': '#0f766e' };
+function colorClasificacion(nombre = '') {
+  if (COLOR_FIJO[nombre]) return COLOR_FIJO[nombre];
+  let h = 0;
+  for (const c of nombre) h = (h * 31 + c.charCodeAt(0)) % 997;
+  return COLORES_CLASIF[h % COLORES_CLASIF.length];
+}
+function fotoProducto(p, tam = '') {
+  if (p.imagen_v) return `<img class="foto-prod ${tam}" src="/api/imagenes/producto/${p.id_producto}?v=${p.imagen_v}" alt="" loading="lazy">`;
+  const icono = (ICONOS_PRODUCTO.find(([re]) => re.test(p.nombre || '')) || [null, 'box-seam'])[1];
+  return `<span class="foto-prod sin-foto ${tam}" style="--c:${colorClasificacion(p.clasificacion)}"><i class="bi bi-${icono}"></i></span>`;
+}
+
+// Reduce la foto en el navegador antes de subirla (máx. 400 px, WebP): una foto de celular de 3 MB queda en ~30 KB
+async function reducirImagen(archivo, max = 400) {
+  if (!archivo.type.startsWith('image/')) throw new Error('El archivo no es una imagen');
+  const img = await createImageBitmap(archivo);
+  const k = Math.min(1, max / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(img.width * k);
+  c.height = Math.round(img.height * k);
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const webp = c.toDataURL('image/webp', 0.82);
+  return webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', 0.85);
 }
