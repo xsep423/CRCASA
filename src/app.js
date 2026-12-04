@@ -5,7 +5,7 @@ const pool = require('./config/db');
 const { manejadorErrores } = require('./utils/http');
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '1mb' })); // 1 MB alcanza para la foto de un producto ya reducida
 app.use(express.static(path.join(__dirname, '..', 'public')));
 // Bootstrap se sirve local (desde npm) para que funcione sin internet en el mostrador
 const modulos = path.join(__dirname, '..', 'node_modules');

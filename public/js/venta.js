@@ -87,17 +87,22 @@ function pintarCatalogo() {
   const q = $('q-producto').value.trim().toLowerCase();
   const lista = estado.productos.filter((p) => (!estado.categoria || p.clasificacion === estado.categoria) && coincide(p, q));
   $('conteo-productos').textContent = `${lista.length} de ${estado.productos.length}`;
+  // Como en los puntos de venta con pantalla táctil: mosaicos con foto, nombre, precio y existencia
   $('catalogo').innerHTML = lista.map((p) => {
     const lleva = enLista(p.id_producto);
     const agotado = p.existencia <= 0;
-    return `<tr data-id="${p.id_producto}" class="${agotado ? 'agotado' : ''} ${lleva ? 'table-primary' : ''}">
-      <td><code>${esc(p.codigo)}</code></td>
-      <td>${esc(p.nombre)} <small class="text-muted">· ${esc(p.clasificacion)}</small></td>
-      <td class="money">${dinero(p.precio_venta)}</td>
-      <td class="text-end ${p.existencia <= p.existencia_minima ? 'text-danger fw-bold' : ''}">${agotado ? 'Agotado' : p.existencia}</td>
-      <td class="text-end">${lleva ? `<span class="badge text-bg-primary">${lleva}</span>` : `<i class="bi bi-plus-circle ${agotado ? 'text-muted' : 'text-primary'}"></i>`}</td>
-    </tr>`;
-  }).join('') || '<tr><td colspan="5" class="text-center text-muted py-4">Ningún producto coincide</td></tr>';
+    const bajo = !agotado && p.existencia <= p.existencia_minima;
+    return `<button type="button" class="mosaico ${agotado ? 'agotado' : ''} ${lleva ? 'lleva' : ''}" data-id="${p.id_producto}" ${agotado ? 'disabled' : ''}
+        title="${esc(p.codigo)} · ${esc(p.nombre)}">
+      ${lleva ? `<span class="badge text-bg-primary mosaico-cant">${lleva}</span>` : ''}
+      ${fotoProducto(p, 'mosaico-foto')}
+      <span class="mosaico-nombre">${esc(p.nombre)}</span>
+      <span class="d-flex justify-content-between align-items-end w-100">
+        <span class="money fw-semibold">${dinero(p.precio_venta)}</span>
+        <small class="${agotado ? 'text-danger' : bajo ? 'text-warning-emphasis' : 'text-muted'}">${agotado ? 'Agotado' : `${p.existencia} pzas`}</small>
+      </span>
+    </button>`;
+  }).join('') || '<div class="text-center text-muted py-5 w-100">Ningún producto coincide</div>';
   $('productos-en-venta').textContent = estado.partidas.length;
 }
 
@@ -123,9 +128,9 @@ function abrirCatalogo() {
 $('btn-catalogo').addEventListener('click', abrirCatalogo);
 $('modal-productos').addEventListener('hidden.bs.modal', () => { $('buscar-producto').value = ''; $('buscar-producto').focus(); });
 $('catalogo').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr[data-id]');
-  if (!tr || tr.classList.contains('agotado')) return;
-  agregar(estado.productos.find((p) => p.id_producto === Number(tr.dataset.id)));
+  const t = e.target.closest('[data-id]');
+  if (!t || t.classList.contains('agotado')) return;
+  agregar(estado.productos.find((p) => p.id_producto === Number(t.dataset.id)));
 });
 $('categorias').addEventListener('click', (e) => {
   const b = e.target.closest('[data-cat]');
@@ -157,8 +162,8 @@ function pintarSugerencias() {
   const peso = (p) => (p.existencia > 0 ? 2 : 0) + (empieza(p) ? 1 : 0);
   sugeridos = estado.productos.filter((p) => coincide(p, q)).sort((a, b) => peso(b) - peso(a)).slice(0, 8);
   marcado = Math.max(0, sugeridos.findIndex((p) => p.existencia > 0));
-  $('sugerencias').innerHTML = sugeridos.map((p, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center ${i === marcado ? 'active' : ''}" data-i="${i}" ${p.existencia <= 0 ? 'disabled' : ''}>
-      <span><span class="fw-semibold">${esc(p.nombre)}</span><br><small class="${i === marcado ? '' : 'text-muted'}">${esc(p.codigo)} · ${p.existencia <= 0 ? 'Agotado' : `${p.existencia} en existencia`}</small></span>
+  $('sugerencias').innerHTML = sugeridos.map((p, i) => `<button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-2 ${i === marcado ? 'active' : ''}" data-i="${i}" ${p.existencia <= 0 ? 'disabled' : ''}>
+      ${fotoProducto(p, 'chica')}<span class="flex-fill"><span class="fw-semibold">${esc(p.nombre)}</span><br><small class="${i === marcado ? '' : 'text-muted'}">${esc(p.codigo)} · ${p.existencia <= 0 ? 'Agotado' : `${p.existencia} en existencia`}</small></span>
       <span class="money">${dinero(p.precio_venta)}</span></button>`).join('')
     || `<div class="list-group-item text-muted">Ningún producto coincide. <a href="#" id="sug-catalogo">Ver todos los productos</a></div>`;
   $('sugerencias').classList.remove('d-none');
@@ -234,9 +239,11 @@ $('partidas').addEventListener('click', (e) => {
 function pintar() {
   $('partidas').innerHTML = estado.partidas.map((p, i) => {
     const falta = p.cantidad > p.existencia;
+    const prod = estado.productos.find((x) => x.id_producto === p.id_producto) || p;
     return `<tr class="${falta ? 'table-warning' : ''} ${p.id_producto === estado.ultimo ? 'recien' : ''}">
-      <td><span class="fw-semibold">${esc(p.nombre)}</span><br><small class="text-muted">${esc(p.codigo)}</small>
-        ${falta ? `<small class="text-danger"> · solo hay ${p.existencia} pzas</small>` : ''}</td>
+      <td><div class="d-flex align-items-center gap-2">${fotoProducto(prod, 'chica')}<div>
+        <span class="fw-semibold">${esc(p.nombre)}</span><br><small class="text-muted">${esc(p.codigo)}</small>
+        ${falta ? `<small class="text-danger"> · solo hay ${p.existencia} pzas</small>` : ''}</div></div></td>
       <td class="money">${dinero(p.precio_unitario)}</td>
       <td><div class="input-group input-group-sm cantidad-grupo mx-auto">
         <button class="btn btn-outline-secondary" data-mas="-1" data-i="${i}" title="Una menos">−</button>

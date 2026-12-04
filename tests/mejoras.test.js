@@ -243,3 +243,24 @@ test('historial de compras del cliente (como el kárdex) y compras al proveedor'
   assert.equal(hp.resumen.total, 80);
   assert.equal((await api('caj', 'GET', `/proveedores/${prov}/compras`)).status, 403);
 });
+
+test('foto del producto: el administrador la sube y la quita; se ve sin sesión y con caché', async () => {
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  assert.equal((await api('caj', 'PUT', `/productos/${prod}/imagen`, { imagen: png })).status, 403);
+  assert.equal((await api('adm', 'PUT', `/productos/${prod}/imagen`, { imagen: 'data:text/html;base64,PGI+aG9sYTwvYj4=' })).status, 400);
+  const grande = 'data:image/jpeg;base64,' + Buffer.alloc(310 * 1024, 7).toString('base64');
+  assert.equal((await api('adm', 'PUT', `/productos/${prod}/imagen`, { imagen: grande })).status, 413);
+  assert.equal((await api('adm', 'PUT', `/productos/${prod}/imagen`, { imagen: png })).status, 200);
+
+  const p = (await api('adm', 'GET', '/productos')).data.find((x) => x.id_producto === prod);
+  assert.ok(p.imagen_v, 'la lista trae la versión de la foto, no la foto');
+  const r = await fetch(`${base}/imagenes/producto/${prod}?v=${p.imagen_v}`); // sin token
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('content-type'), 'image/png');
+  assert.match(r.headers.get('cache-control'), /immutable/);
+  assert.equal(Buffer.from(await r.arrayBuffer()).subarray(1, 4).toString(), 'PNG');
+
+  assert.equal((await api('adm', 'DELETE', `/productos/${prod}/imagen`)).status, 200);
+  assert.equal((await fetch(`${base}/imagenes/producto/${prod}`)).status, 404);
+  assert.equal((await api('adm', 'GET', '/productos')).data.find((x) => x.id_producto === prod).imagen_v, null);
+});

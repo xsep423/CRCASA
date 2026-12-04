@@ -143,6 +143,8 @@ El menú es una barra lateral con tres grupos: **Mostrador** (Vender, Cotizacion
 
 **Atajos:** F1 buscar producto (desde cualquier pantalla lleva a Vender) · F3 todos los productos · F6 elegir cliente · F2 cobrar · F4 guardar como cotización.
 
+**Fotos de productos.** En *Productos → Editar*, el botón *Elegir o tomar foto* abre la cámara en el celular o un archivo en la computadora; la foto se reduce en el navegador (400 px, WebP, ~30 KB) y se guarda en la base (Vercel no tiene disco). Se ven en la ventana *Productos* de Vender (mosaicos), en las sugerencias del buscador, en la venta y en la lista de productos. Si un producto no tiene foto se muestra un ícono de lo que es (cuaderno, pluma, USB...) con el color de su clasificación.
+
 **Nada que aparezca en reportes se borra.** Productos, clientes y proveedores se *deshabilitan*: dejan de aparecer para vender, cotizar o comprar, pero sus ventas, compras y kárdex se conservan, y el administrador los puede volver a habilitar (filtro *Activos / Deshabilitados / Todos*). Una clasificación solo se puede eliminar si nunca tuvo productos.
 
 ## API
@@ -155,6 +157,7 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 | GET | `/api/productos?buscar=&clasificacion=&bajo_minimo=1` · `/api/productos/codigo/:codigo` | Todos |
 | POST / PUT | `/api/productos/:id` · `PUT /api/productos/:id/estado` (habilitar / deshabilitar) · `?estado=deshabilitados\|todos` | Admin |
 | GET | `/api/productos/:id/movimientos` (kárdex) | Todos |
+| PUT / DELETE | `/api/productos/:id/imagen` (foto como data URL, máx. 300 KB) · GET `/api/imagenes/producto/:id?v=` (pública, con caché) | Admin / sin sesión |
 | GET / POST / PUT | `/api/clientes` · `/api/clientes/codigo/:codigo` | Todos (el % solo lo cambia admin) |
 | GET | `/api/clientes/:id/historial` (compras, cotizaciones y lo que más se lleva) | Todos |
 | PUT | `/api/clientes/:id/estado` · `/api/proveedores/:id/estado` · GET `/api/proveedores/:id/compras` | Admin |

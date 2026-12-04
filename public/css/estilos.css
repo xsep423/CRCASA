@@ -106,3 +106,26 @@ td.acciones .btn { margin-left: .15rem; }
   .ticket-vacio { padding: 2rem 1rem !important; }
 }
 @media (max-width: 575.98px) { #btn-catalogo .texto { display: none; } }
+
+/* Fotos de productos (o ícono con el color de su clasificación cuando no hay foto) */
+.foto-prod { width: 56px; height: 56px; border-radius: .5rem; object-fit: cover; flex: 0 0 auto; background: #fff; }
+.foto-prod.chica { width: 36px; height: 36px; border-radius: .35rem; }
+.foto-prod.grande { width: 96px; height: 96px; }
+img.foto-prod { border: 1px solid #e5e8ec; }
+.foto-prod.sin-foto { display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, var(--c) 14%, #fff); color: var(--c); font-size: 1.6rem; }
+.foto-prod.sin-foto.chica { font-size: 1.05rem; }
+.foto-prod.sin-foto.grande { font-size: 2.6rem; }
+td.col-foto { width: 52px; padding-top: .35rem; padding-bottom: .35rem; }
+
+/* Ventana "Productos" de Vender: mosaicos */
+.modal-productos .modal-body { background: #f5f7fa; }
+.grid-productos { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .6rem; }
+.mosaico { position: relative; display: flex; flex-direction: column; align-items: center; gap: .35rem; padding: .6rem;
+  background: #fff; border: 1px solid #e3e7ec; border-radius: .6rem; text-align: left; transition: border-color .1s, box-shadow .1s; }
+.mosaico:hover:not(:disabled) { border-color: var(--crcasa); box-shadow: 0 2px 8px rgba(31,78,121,.15); }
+.mosaico.lleva { border: 2px solid var(--crcasa); }
+.mosaico:disabled { opacity: .5; }
+.mosaico-foto { width: 100%; height: 96px; border-radius: .45rem; font-size: 2.4rem; }
+.mosaico-nombre { font-size: .85rem; line-height: 1.2; width: 100%; height: 2.4em; overflow: hidden; }
+.mosaico-cant { position: absolute; top: .4rem; right: .4rem; z-index: 1; font-size: .85rem; }

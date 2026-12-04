@@ -115,7 +115,7 @@
   </main>
 
   <!-- Modal: todos los productos (como "Elegir cliente"): se buscan, se filtran por categoría y se agregan con un clic -->
-  <div class="modal fade" id="modal-productos" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal fade" id="modal-productos" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable modal-productos"><div class="modal-content">
     <div class="modal-header">
       <h5 class="modal-title">Productos <small class="text-muted fs-6" id="conteo-productos"></small></h5>
       <button class="btn-close" data-bs-dismiss="modal"></button></div>
@@ -124,10 +124,7 @@
       <div class="d-flex flex-wrap gap-1" id="categorias"></div>
     </div>
     <div class="modal-body pt-2">
-      <table class="table table-hover table-sm mb-0 catalogo">
-        <thead class="table-light sticky-top"><tr><th>Código</th><th>Producto</th><th class="money">Precio</th><th class="text-end">Existencia</th><th class="text-end">En la venta</th></tr></thead>
-        <tbody id="catalogo"></tbody>
-      </table>
+      <div class="grid-productos" id="catalogo"></div>
     </div>
     <div class="modal-footer">
       <span class="me-auto small text-muted">Toca un producto para agregarlo; tócalo otra vez para sumar una pieza.</span>

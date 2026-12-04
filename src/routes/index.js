@@ -21,6 +21,9 @@ const soloSoporte = permitirRoles(...ROLES.SOPORTE);
 
 // ---------- Sesión ----------
 router.post('/auth/login', m(auth.login));
+// Foto de producto: sin token (una etiqueta <img> no lo manda); no es información privada
+router.get('/imagenes/producto/:id', m(productos.verImagen));
+
 router.use(verificarToken); // a partir de aquí, todo requiere token
 router.get('/auth/perfil', auth.perfil);
 router.post('/auth/papeleria', soloSoporte, m(auth.cambiarPapeleria));
@@ -46,6 +49,8 @@ router.get('/productos/:id/movimientos', todos, m(productos.movimientos));
 router.post('/productos', soloAdmin, m(productos.crear));
 router.put('/productos/:id', soloAdmin, m(productos.actualizar));
 router.put('/productos/:id/estado', soloAdmin, m(productos.cambiarEstado));
+router.put('/productos/:id/imagen', soloAdmin, m(productos.subirImagen));
+router.delete('/productos/:id/imagen', soloAdmin, m(productos.quitarImagen));
 
 // ---------- Clasificaciones ----------
 router.get('/clasificaciones', todos, m(clasificaciones.listar));
