@@ -14,6 +14,7 @@ const modales = {
   buscar: new bootstrap.Modal($('modal-buscar-cliente')),
   nuevo: new bootstrap.Modal($('modal-nuevo-cliente')),
   listo: new bootstrap.Modal($('modal-listo')),
+  productos: new bootstrap.Modal($('modal-productos')),
 };
 const r2 = (n) => Math.round(n * 100) / 100;
 
@@ -21,9 +22,9 @@ const r2 = (n) => Math.round(n * 100) / 100;
 function ponerCliente(c, pct) {
   estado.cliente = c;
   estado.pct = pct !== undefined ? Number(pct) : Number(c.porcentaje_descuento);
-  $('cliente-info').innerHTML = `<div class="d-flex justify-content-between align-items-center">
-    <div><strong>${esc(c.nombre)}</strong><br><small class="text-muted">${esc(c.codigo)}${c.rfc ? ' · RFC ' + esc(c.rfc) : ''}</small></div>
-    <span class="badge text-bg-${Number(c.porcentaje_descuento) > 0 ? 'success' : 'secondary'}">Descuento ${Number(c.porcentaje_descuento)}%</span></div>`;
+  const pctCli = Number(c.porcentaje_descuento);
+  $('cliente-info').innerHTML = `<strong class="d-block text-truncate">${esc(c.nombre)}</strong>
+    <small class="text-muted">${esc(c.codigo)}${c.rfc ? ' · RFC ' + esc(c.rfc) : ''}${pctCli > 0 ? ` · <span class="text-success fw-semibold">${pctCli}% de descuento</span>` : ''}</small>`;
   pintar();
 }
 
@@ -66,8 +67,9 @@ $('form-cliente').addEventListener('submit', async (e) => {
 });
 
 // ---------------- Productos ----------------
-// Se cargan TODOS los productos de la papelería y se eligen de la lista; el buscador y las
-// categorías solo filtran. Escribir un código exacto y presionar Enter también lo agrega.
+// Como en los puntos de venta comerciales: un solo buscador arriba. El lector de código de barras
+// "teclea" el código y Enter; al escribir un nombre aparecen sugerencias (flechas + Enter o clic).
+// El catálogo completo está en el botón "Productos" (F3), igual que "Elegir cliente".
 async function cargarCatalogo() {
   estado.productos = await API.get('/productos');
   const cats = [...new Set(estado.productos.map((p) => p.clasificacion))].sort();
@@ -79,22 +81,24 @@ function enLista(id) {
   return estado.partidas.find((p) => p.id_producto === id)?.cantidad || 0;
 }
 
+const coincide = (p, q) => !q || p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q);
+
 function pintarCatalogo() {
-  const q = $('buscar-producto').value.trim().toLowerCase();
-  const lista = estado.productos.filter((p) => (!estado.categoria || p.clasificacion === estado.categoria)
-    && (!q || p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q)));
+  const q = $('q-producto').value.trim().toLowerCase();
+  const lista = estado.productos.filter((p) => (!estado.categoria || p.clasificacion === estado.categoria) && coincide(p, q));
   $('conteo-productos').textContent = `${lista.length} de ${estado.productos.length}`;
   $('catalogo').innerHTML = lista.map((p) => {
     const lleva = enLista(p.id_producto);
     const agotado = p.existencia <= 0;
-    return `<tr data-id="${p.id_producto}" class="${agotado ? 'agotado' : ''}">
+    return `<tr data-id="${p.id_producto}" class="${agotado ? 'agotado' : ''} ${lleva ? 'table-primary' : ''}">
       <td><code>${esc(p.codigo)}</code></td>
-      <td>${esc(p.nombre)}<br><small class="text-muted">${esc(p.clasificacion)}</small></td>
+      <td>${esc(p.nombre)} <small class="text-muted">· ${esc(p.clasificacion)}</small></td>
       <td class="money">${dinero(p.precio_venta)}</td>
       <td class="text-end ${p.existencia <= p.existencia_minima ? 'text-danger fw-bold' : ''}">${agotado ? 'Agotado' : p.existencia}</td>
-      <td class="text-end">${lleva ? `<span class="badge text-bg-primary me-1">${lleva}</span>` : ''}<button class="btn btn-sm btn-primary" ${agotado ? 'disabled' : ''} title="Agregar"><i class="bi bi-plus-lg"></i></button></td>
+      <td class="text-end">${lleva ? `<span class="badge text-bg-primary">${lleva}</span>` : `<i class="bi bi-plus-circle ${agotado ? 'text-muted' : 'text-primary'}"></i>`}</td>
     </tr>`;
   }).join('') || '<tr><td colspan="5" class="text-center text-muted py-4">Ningún producto coincide</td></tr>';
+  $('productos-en-venta').textContent = estado.partidas.length;
 }
 
 function agregar(prod, cantidad = 1) {
@@ -104,9 +108,20 @@ function agregar(prod, cantidad = 1) {
     id_producto: prod.id_producto, codigo: prod.codigo, nombre: prod.nombre,
     precio_unitario: Number(prod.precio_venta ?? prod.precio_unitario), existencia: prod.existencia, cantidad,
   });
+  estado.ultimo = prod.id_producto;
   pintar();
 }
 
+// Catálogo completo (F3)
+function abrirCatalogo() {
+  $('q-producto').value = $('buscar-producto').value.trim();
+  ocultarSugerencias();
+  pintarCatalogo();
+  modales.productos.show();
+  setTimeout(() => $('q-producto').focus(), 300);
+}
+$('btn-catalogo').addEventListener('click', abrirCatalogo);
+$('modal-productos').addEventListener('hidden.bs.modal', () => { $('buscar-producto').value = ''; $('buscar-producto').focus(); });
 $('catalogo').addEventListener('click', (e) => {
   const tr = e.target.closest('tr[data-id]');
   if (!tr || tr.classList.contains('agotado')) return;
@@ -119,18 +134,80 @@ $('categorias').addEventListener('click', (e) => {
   $('categorias').querySelectorAll('[data-cat]').forEach((x) => x.className = `btn btn-sm ${x === b ? 'btn-primary' : 'btn-outline-secondary'}`);
   pintarCatalogo();
 });
-$('buscar-producto').addEventListener('input', pintarCatalogo);
-$('buscar-producto').addEventListener('keydown', (e) => {
+$('q-producto').addEventListener('input', pintarCatalogo);
+$('q-producto').addEventListener('keydown', (e) => {
   if (e.key !== 'Enter') return;
   e.preventDefault();
   const q = e.target.value.trim().toLowerCase();
-  const exacto = estado.productos.find((p) => p.codigo.toLowerCase() === q);
-  const visibles = estado.productos.filter((p) => p.nombre.toLowerCase().includes(q) || p.codigo.toLowerCase().includes(q));
-  const prod = exacto || (visibles.length === 1 ? visibles[0] : null);
-  if (prod && prod.existencia > 0) { agregar(prod); e.target.value = ''; pintarCatalogo(); }
+  const visibles = estado.productos.filter((p) => (!estado.categoria || p.clasificacion === estado.categoria) && coincide(p, q) && p.existencia > 0);
+  const prod = visibles.find((p) => p.codigo.toLowerCase() === q) || (visibles.length === 1 ? visibles[0] : null);
+  if (prod) { agregar(prod); e.target.value = ''; pintarCatalogo(); }
 });
 
-// Cambiar cantidad o quitar un producto de la lista
+// Buscador principal con sugerencias
+let sugeridos = [];
+let marcado = 0;
+function ocultarSugerencias() { $('sugerencias').classList.add('d-none'); sugeridos = []; }
+function pintarSugerencias() {
+  const q = $('buscar-producto').value.trim().toLowerCase();
+  if (q.length < 2) return ocultarSugerencias();
+  // Primero los que empiezan con lo escrito (código o nombre), luego los que lo contienen
+  const empieza = (p) => p.codigo.toLowerCase().startsWith(q) || p.nombre.toLowerCase().startsWith(q);
+  // (los agotados al final, y la selección empieza en el primero que sí hay)
+  const peso = (p) => (p.existencia > 0 ? 2 : 0) + (empieza(p) ? 1 : 0);
+  sugeridos = estado.productos.filter((p) => coincide(p, q)).sort((a, b) => peso(b) - peso(a)).slice(0, 8);
+  marcado = Math.max(0, sugeridos.findIndex((p) => p.existencia > 0));
+  $('sugerencias').innerHTML = sugeridos.map((p, i) => `<button type="button" class="list-group-item list-group-item-action d-flex justify-content-between align-items-center ${i === marcado ? 'active' : ''}" data-i="${i}" ${p.existencia <= 0 ? 'disabled' : ''}>
+      <span><span class="fw-semibold">${esc(p.nombre)}</span><br><small class="${i === marcado ? '' : 'text-muted'}">${esc(p.codigo)} · ${p.existencia <= 0 ? 'Agotado' : `${p.existencia} en existencia`}</small></span>
+      <span class="money">${dinero(p.precio_venta)}</span></button>`).join('')
+    || `<div class="list-group-item text-muted">Ningún producto coincide. <a href="#" id="sug-catalogo">Ver todos los productos</a></div>`;
+  $('sugerencias').classList.remove('d-none');
+}
+function marcar(dir) {
+  // Avanza (dir = 1) o retrocede (-1) saltando los agotados
+  for (let k = 0; k < sugeridos.length; k++) {
+    marcado = (marcado + dir + sugeridos.length) % sugeridos.length;
+    if (sugeridos[marcado].existencia > 0) break;
+  }
+  $('sugerencias').querySelectorAll('[data-i]').forEach((b, k) => {
+    b.classList.toggle('active', k === marcado);
+    b.querySelector('small').classList.toggle('text-muted', k !== marcado);
+  });
+}
+function elegirSugerido(prod) {
+  if (!prod || prod.existencia <= 0) return;
+  agregar(prod);
+  $('buscar-producto').value = '';
+  ocultarSugerencias();
+  $('buscar-producto').focus();
+}
+$('buscar-producto').addEventListener('input', pintarSugerencias);
+$('buscar-producto').addEventListener('keydown', (e) => {
+  if (e.key === 'ArrowDown' && sugeridos.length) { e.preventDefault(); marcar(1); }
+  if (e.key === 'ArrowUp' && sugeridos.length) { e.preventDefault(); marcar(-1); }
+  if (e.key === 'Escape') ocultarSugerencias();
+  if (e.key !== 'Enter') return;
+  e.preventDefault();
+  const q = e.target.value.trim().toLowerCase();
+  if (!q) return;
+  // Código exacto (lector de código de barras): se agrega directo
+  const exacto = estado.productos.find((p) => p.codigo.toLowerCase() === q);
+  if (exacto) {
+    if (exacto.existencia <= 0) { avisar(`${exacto.nombre} está agotado`, 'warning'); return; }
+    return elegirSugerido(exacto);
+  }
+  if (sugeridos.length) return elegirSugerido(sugeridos[marcado]);
+  avisar(`No hay un producto con "${e.target.value.trim()}"`, 'warning');
+});
+$('sugerencias').addEventListener('mousedown', (e) => {
+  e.preventDefault(); // que el buscador no pierda el foco antes del clic
+  if (e.target.id === 'sug-catalogo') return abrirCatalogo();
+  const b = e.target.closest('[data-i]');
+  if (b) elegirSugerido(sugeridos[b.dataset.i]);
+});
+$('buscar-producto').addEventListener('blur', () => setTimeout(ocultarSugerencias, 150));
+
+// Cambiar cantidad (escribiendo o con − / +) o quitar un producto de la lista
 $('partidas').addEventListener('change', (e) => {
   if (!e.target.matches('.cantidad')) return;
   const p = estado.partidas[e.target.dataset.i];
@@ -140,6 +217,13 @@ $('partidas').addEventListener('change', (e) => {
 });
 $('partidas').addEventListener('click', (e) => {
   const b = e.target.closest('[data-quitar]');
+  const m = e.target.closest('[data-mas]');
+  if (m) {
+    const p = estado.partidas[m.dataset.i];
+    p.cantidad += Number(m.dataset.mas);
+    if (p.cantidad <= 0) estado.partidas.splice(m.dataset.i, 1);
+    pintar();
+  }
   if (!b) return;
   estado.partidas.splice(b.dataset.quitar, 1);
   pintar();
@@ -150,14 +234,22 @@ $('partidas').addEventListener('click', (e) => {
 function pintar() {
   $('partidas').innerHTML = estado.partidas.map((p, i) => {
     const falta = p.cantidad > p.existencia;
-    return `<tr class="${falta ? 'table-warning' : ''}">
-      <td>${esc(p.nombre)}<br><small class="text-muted">${esc(p.codigo)} · ${dinero(p.precio_unitario)}</small>
-        ${falta ? `<br><small class="text-danger">Solo hay ${p.existencia} pzas</small>` : ''}</td>
-      <td><input type="number" min="0" class="form-control form-control-sm cantidad" data-i="${i}" value="${p.cantidad}"></td>
-      <td class="money">${dinero(p.precio_unitario * p.cantidad)}</td>
-      <td class="text-end"><button class="btn btn-sm btn-outline-danger" data-quitar="${i}" title="Quitar"><i class="bi bi-x-lg"></i></button></td>
+    return `<tr class="${falta ? 'table-warning' : ''} ${p.id_producto === estado.ultimo ? 'recien' : ''}">
+      <td><span class="fw-semibold">${esc(p.nombre)}</span><br><small class="text-muted">${esc(p.codigo)}</small>
+        ${falta ? `<small class="text-danger"> · solo hay ${p.existencia} pzas</small>` : ''}</td>
+      <td class="money">${dinero(p.precio_unitario)}</td>
+      <td><div class="input-group input-group-sm cantidad-grupo mx-auto">
+        <button class="btn btn-outline-secondary" data-mas="-1" data-i="${i}" title="Una menos">−</button>
+        <input type="number" min="0" class="form-control text-center cantidad" data-i="${i}" value="${p.cantidad}">
+        <button class="btn btn-outline-secondary" data-mas="1" data-i="${i}" title="Una más">+</button></div></td>
+      <td class="money fw-semibold">${dinero(p.precio_unitario * p.cantidad)}</td>
+      <td class="text-end"><button class="btn btn-sm btn-link text-danger" data-quitar="${i}" title="Quitar"><i class="bi bi-x-circle"></i></button></td>
     </tr>`;
-  }).join('') || '<tr><td colspan="4" class="text-center text-muted py-3">Elige productos de la lista</td></tr>';
+  }).join('') || `<tr><td colspan="5" class="ticket-vacio"><i class="bi bi-upc-scan"></i>
+      <div class="fw-semibold">Escanea un código o busca un producto</div>
+      <div class="small">o presiona <kbd>F3</kbd> para ver todos los productos</div></td></tr>`;
+  const piezas = estado.partidas.reduce((s, p) => s + p.cantidad, 0);
+  $('conteo-articulos').textContent = `${estado.partidas.length} producto${estado.partidas.length === 1 ? '' : 's'} · ${piezas} pieza${piezas === 1 ? '' : 's'}`;
 
   const subtotal = r2(estado.partidas.reduce((s, p) => s + p.precio_unitario * p.cantidad, 0));
   const descuento = r2(subtotal * estado.pct / 100);
@@ -201,6 +293,17 @@ function actualizarCambio() {
 }
 $('pago-con').addEventListener('input', actualizarCambio);
 $('metodo').addEventListener('change', actualizarCambio);
+// Botones de forma de pago (un toque en lugar de abrir una lista)
+function ponerMetodo(valor) {
+  $('metodo').value = valor;
+  $('formas-pago').querySelectorAll('[data-metodo]').forEach((b) => b.classList.toggle('active', b.dataset.metodo === valor));
+  actualizarCambio();
+}
+$('formas-pago').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-metodo]');
+  if (b) ponerMetodo(b.dataset.metodo);
+});
+$('para-recoger').addEventListener('change', (e) => { $('entrega').value = e.target.checked ? 'recoger' : 'mostrador'; });
 
 // ---------------- Guardar ----------------
 function cuerpo() {
@@ -235,7 +338,7 @@ document.addEventListener('caja', (e) => {
   const abierta = e.detail.abierta;
   $('aviso-caja').classList.toggle('d-none', abierta);
   $('aviso-caja-vieja').classList.toggle('d-none', !(abierta && e.detail.de_otro_dia));
-  if (!estado.idCotizacion) $('btn-venta').querySelector('span').textContent = abierta ? 'Registrar venta' : 'Abrir caja para vender';
+  if (!estado.idCotizacion) $('btn-venta').querySelector('span').textContent = abierta ? 'Cobrar' : 'Abrir caja para cobrar';
   $('btn-venta').classList.toggle('btn-success', abierta);
   $('btn-venta').classList.toggle('btn-outline-success', !abierta);
 });
@@ -282,10 +385,13 @@ async function guardarCotizacion() {
 function limpiar() {
   if (estado.idCotizacion) { location.href = '/venta.html'; return; }
   estado.partidas = [];
-  $('metodo').value = 'efectivo';
+  estado.ultimo = null;
+  ponerMetodo('efectivo');
   $('pago-con').value = '';
   $('entrega').value = 'mostrador';
+  $('para-recoger').checked = false;
   $('buscar-producto').value = '';
+  $('buscar-producto').focus();
   cargarClientePorCodigo('PG');
   cargarCatalogo().catch(avisarError); // las existencias cambiaron con la venta
 }
@@ -297,9 +403,14 @@ $('btn-limpiar').addEventListener('click', () => {
   limpiar();
 });
 $('listo-nueva').addEventListener('click', () => { modales.listo.hide(); estado.idCotizacion ? (location.href = '/venta.html') : limpiar(); });
+// Atajos de teclado (como en los puntos de venta de mostrador)
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'F2') { e.preventDefault(); registrarVenta(); }
-  if (e.key === 'F4') { e.preventDefault(); guardarCotizacion(); }
+  const hayModal = document.querySelector('.modal.show');
+  if (e.key === 'F1') { e.preventDefault(); if (!hayModal) $('buscar-producto').focus(); }
+  if (e.key === 'F3') { e.preventDefault(); if (!hayModal) abrirCatalogo(); }
+  if (e.key === 'F6') { e.preventDefault(); if (!hayModal) $('btn-buscar-cliente').click(); }
+  if (e.key === 'F2') { e.preventDefault(); if (!hayModal) registrarVenta(); }
+  if (e.key === 'F4') { e.preventDefault(); if (!hayModal) guardarCotizacion(); }
 });
 
 // ---------------- Inicio ----------------

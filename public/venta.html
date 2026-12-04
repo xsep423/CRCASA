@@ -18,97 +18,122 @@
     </div>
 
     <div class="row g-3">
-      <!-- Izquierda: todos los productos de la papelería; se elige de la lista -->
-      <div class="col-lg-7">
-        <div class="card"><div class="card-body">
-          <div class="d-flex align-items-center gap-2 mb-2">
-            <h2 class="h6 mb-0">Productos</h2>
-            <span class="text-muted small" id="conteo-productos"></span>
+      <!-- Izquierda: buscador/escáner y la lista de lo que lleva el cliente (el "ticket") -->
+      <div class="col-lg-8 d-flex flex-column gap-3">
+        <div class="card"><div class="card-body p-2">
+          <div class="d-flex gap-2 position-relative">
+            <div class="input-group input-group-lg flex-fill">
+              <span class="input-group-text bg-white"><i class="bi bi-upc-scan"></i></span>
+              <input id="buscar-producto" class="form-control border-start-0" placeholder="Escanea o escribe código o nombre" autocomplete="off">
+            </div>
+            <button class="btn btn-lg btn-outline-primary text-nowrap" id="btn-catalogo" title="Ver todos los productos"><i class="bi bi-grid-3x3-gap"></i> <span class="texto">Productos</span> <kbd class="small">F3</kbd></button>
+            <div class="list-group sugerencias shadow d-none" id="sugerencias"></div>
           </div>
-          <input id="buscar-producto" class="form-control mb-2" placeholder="Buscar por nombre o código (o escanea el código de barras y presiona Enter)" autocomplete="off">
-          <div class="d-flex flex-wrap gap-1 mb-2" id="categorias"></div>
-          <div class="catalogo">
-            <table class="table table-hover table-sm mb-0">
-              <thead class="table-light sticky-top"><tr><th>Código</th><th>Producto</th><th class="money">Precio</th><th class="text-end">Existencia</th><th></th></tr></thead>
-              <tbody id="catalogo"></tbody>
+        </div></div>
+
+        <div class="card flex-fill"><div class="card-body d-flex flex-column">
+          <div class="table-responsive ticket flex-fill">
+            <table class="table align-middle mb-0">
+              <thead><tr><th>Producto</th><th class="money">Precio</th><th class="text-center">Cantidad</th><th class="money">Importe</th><th></th></tr></thead>
+              <tbody id="partidas"></tbody>
             </table>
+          </div>
+          <div class="d-flex justify-content-between align-items-center pt-2 border-top small text-muted">
+            <span id="conteo-articulos">0 artículos</span>
+            <span class="atajos"><kbd>F1</kbd> buscar · <kbd>F3</kbd> productos · <kbd>F6</kbd> cliente · <kbd>F2</kbd> cobrar · <kbd>F4</kbd> cotizar</span>
           </div>
         </div></div>
       </div>
 
-      <!-- Derecha: cliente, lo que lleva y el cobro -->
-      <div class="col-lg-5">
-        <div class="card mb-3"><div class="card-body">
-          <div class="d-flex justify-content-between align-items-center mb-2">
-            <h2 class="h6 mb-0">Cliente</h2>
-            <div class="d-flex gap-1">
-              <button class="btn btn-sm btn-outline-secondary" id="btn-buscar-cliente"><i class="bi bi-people"></i> Elegir cliente</button>
-              <button class="btn btn-sm btn-outline-primary" id="btn-nuevo-cliente"><i class="bi bi-person-plus"></i> Nuevo</button>
-            </div>
+      <!-- Derecha: cliente, total y cobro -->
+      <div class="col-lg-4 d-flex flex-column gap-3">
+        <div class="card"><div class="card-body py-2">
+          <div class="d-flex align-items-center gap-2">
+            <i class="bi bi-person-circle fs-3 text-secondary"></i>
+            <div class="flex-fill text-truncate" id="cliente-info"></div>
+            <button class="btn btn-sm btn-outline-secondary" id="btn-buscar-cliente" title="Elegir cliente (F6)">Cambiar</button>
+            <button class="btn btn-sm btn-outline-primary" id="btn-nuevo-cliente" title="Registrar cliente nuevo"><i class="bi bi-person-plus"></i></button>
           </div>
-          <div class="cliente-info" id="cliente-info"></div>
         </div></div>
 
-        <div class="card"><div class="card-body">
-          <h2 class="h6">Lista de la operación</h2>
-          <table class="table table-sm tabla-captura mb-2">
-            <thead class="table-light"><tr><th>Producto</th><th>Cant.</th><th class="money">Importe</th><th></th></tr></thead>
-            <tbody id="partidas"></tbody>
-          </table>
-
-          <div class="d-flex justify-content-between"><span>Subtotal</span><span class="money" id="t-subtotal">$0.00</span></div>
-          <div class="d-flex justify-content-between">
-            <span>Descuento del cliente <span class="badge text-bg-secondary" id="t-pct" title="Lo asigna el administrador en Clientes; no se puede cambiar aquí"><i class="bi bi-lock-fill"></i> 0%</span></span>
+        <div class="card flex-fill"><div class="card-body d-flex flex-column">
+          <div class="d-flex justify-content-between small"><span>Subtotal</span><span class="money" id="t-subtotal">$0.00</span></div>
+          <div class="d-flex justify-content-between small">
+            <span>Descuento del cliente <span class="badge text-bg-light border" id="t-pct" title="Lo asigna el administrador en Clientes; no se puede cambiar aquí"><i class="bi bi-lock-fill"></i> 0%</span></span>
             <span class="money text-danger" id="t-descuento">-$0.00</span>
           </div>
-          <hr class="my-2">
-          <div class="d-flex justify-content-between align-items-baseline mb-3">
-            <span class="fs-5">Total</span><span class="total-grande money" id="t-total">$0.00</span>
+          <div class="text-center my-3">
+            <div class="text-muted small text-uppercase">Total a cobrar</div>
+            <div class="total-grande money text-center" id="t-total">$0.00</div>
           </div>
 
-          <div class="row g-2 mb-2">
-            <div class="col-6">
-              <label class="form-label small mb-0">Pago</label>
-              <select id="metodo" class="form-select form-select-sm">
-                <option value="efectivo">Efectivo</option><option value="tarjeta:debito">Tarjeta de débito</option><option value="tarjeta:credito">Tarjeta de crédito</option><option value="transferencia">Transferencia</option>
-              </select>
-            </div>
-            <div class="col-6">
-              <label class="form-label small mb-0">Entrega</label>
-              <select id="entrega" class="form-select form-select-sm">
-                <option value="mostrador">En mostrador</option><option value="recoger">Para recoger</option>
-              </select>
-            </div>
+          <label class="form-label small mb-1">Forma de pago</label>
+          <div class="formas-pago mb-2" id="formas-pago">
+            <button type="button" class="btn btn-outline-secondary active" data-metodo="efectivo"><i class="bi bi-cash"></i>Efectivo</button>
+            <button type="button" class="btn btn-outline-secondary" data-metodo="tarjeta:debito"><i class="bi bi-credit-card"></i>Débito</button>
+            <button type="button" class="btn btn-outline-secondary" data-metodo="tarjeta:credito"><i class="bi bi-credit-card-2-front"></i>Crédito</button>
+            <button type="button" class="btn btn-outline-secondary" data-metodo="transferencia"><i class="bi bi-bank"></i>Transfer.</button>
           </div>
-          <div id="cobro" class="border rounded p-2 mb-3 bg-light">
+          <select id="metodo" class="d-none">
+            <option value="efectivo">Efectivo</option><option value="tarjeta:debito">Tarjeta de débito</option><option value="tarjeta:credito">Tarjeta de crédito</option><option value="transferencia">Transferencia</option>
+          </select>
+
+          <div id="cobro" class="border rounded p-2 mb-2 bg-light">
             <div class="d-flex justify-content-between align-items-center gap-2">
-              <label for="pago-con" class="mb-0 small">Pagó con</label>
-              <input id="pago-con" type="number" min="0" step="0.5" class="form-control form-control-sm text-end" style="max-width:120px" placeholder="$0.00">
+              <label for="pago-con" class="mb-0 small text-nowrap">Pagó con</label>
+              <input id="pago-con" type="number" min="0" step="0.5" class="form-control form-control-sm text-end" style="max-width:110px" placeholder="$0.00">
               <span class="small">Cambio</span><span class="fs-5 fw-bold money" id="t-cambio">$0.00</span>
             </div>
             <div class="d-flex flex-wrap gap-1 mt-2" id="pagos-rapidos" title="Toca el billete con el que pagó el cliente"></div>
           </div>
 
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="para-recoger">
+            <label class="form-check-label small" for="para-recoger">Es un pedido <strong>para recoger</strong> después</label>
+          </div>
+          <select id="entrega" class="d-none"><option value="mostrador">En mostrador</option><option value="recoger">Para recoger</option></select>
+
           <div id="faltantes" class="alert alert-warning d-none small"></div>
-          <div id="aviso-caja" class="alert alert-warning d-none small d-flex align-items-center gap-2">
+          <div id="aviso-caja" class="alert alert-warning d-none small d-flex align-items-center gap-2 py-2">
             <i class="bi bi-lock-fill fs-5"></i>
-            <span class="flex-fill">Tu caja está cerrada. Ábrela contando tu fondo para poder registrar ventas (las cotizaciones sí se pueden guardar).</span>
-            <button class="btn btn-sm btn-success text-nowrap" id="btn-abrir-caja"><i class="bi bi-unlock"></i> Abrir caja</button>
+            <span class="flex-fill">Tu caja está cerrada. Ábrela para cobrar (sí puedes cotizar).</span>
+            <button class="btn btn-sm btn-success text-nowrap" id="btn-abrir-caja"><i class="bi bi-unlock"></i> Abrir</button>
           </div>
           <div id="aviso-caja-vieja" class="alert alert-warning d-none small"><i class="bi bi-exclamation-triangle"></i>
-            Tu caja sigue abierta desde otro día. Haz tu <a href="/corte.html">corte de caja</a> y abre una nueva para que las cuentas del día cuadren.</div>
+            Tu caja sigue abierta desde otro día. Haz tu <a href="/corte.html">corte de caja</a> y abre una nueva.</div>
 
-          <div class="d-grid gap-2">
-            <button class="btn btn-success btn-lg" id="btn-venta"><i class="bi bi-cash-coin"></i> <span>Registrar venta</span> <kbd class="small ms-1">F2</kbd></button>
+          <div class="d-grid gap-2 mt-auto">
+            <button class="btn btn-success btn-lg py-3" id="btn-venta"><i class="bi bi-cash-coin"></i> <span>Cobrar</span> <kbd class="small ms-1">F2</kbd></button>
             <div class="d-flex gap-2">
               <button class="btn btn-outline-primary flex-fill" id="btn-cotizacion"><i class="bi bi-file-earmark-text"></i> <span>Guardar como cotización</span> <kbd class="small ms-1">F4</kbd></button>
-              <button class="btn btn-outline-secondary" id="btn-limpiar" title="Cancelar captura"><i class="bi bi-x-lg"></i></button>
+              <button class="btn btn-outline-secondary" id="btn-limpiar" title="Cancelar captura"><i class="bi bi-trash3"></i></button>
             </div>
           </div>
         </div></div>
       </div>
     </div>
   </main>
+
+  <!-- Modal: todos los productos (como "Elegir cliente"): se buscan, se filtran por categoría y se agregan con un clic -->
+  <div class="modal fade" id="modal-productos" tabindex="-1"><div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header">
+      <h5 class="modal-title">Productos <small class="text-muted fs-6" id="conteo-productos"></small></h5>
+      <button class="btn-close" data-bs-dismiss="modal"></button></div>
+    <div class="modal-header border-0 pb-0 d-block">
+      <input id="q-producto" class="form-control mb-2" placeholder="Filtrar por nombre o código" autocomplete="off">
+      <div class="d-flex flex-wrap gap-1" id="categorias"></div>
+    </div>
+    <div class="modal-body pt-2">
+      <table class="table table-hover table-sm mb-0 catalogo">
+        <thead class="table-light sticky-top"><tr><th>Código</th><th>Producto</th><th class="money">Precio</th><th class="text-end">Existencia</th><th class="text-end">En la venta</th></tr></thead>
+        <tbody id="catalogo"></tbody>
+      </table>
+    </div>
+    <div class="modal-footer">
+      <span class="me-auto small text-muted">Toca un producto para agregarlo; tócalo otra vez para sumar una pieza.</span>
+      <button class="btn btn-primary" data-bs-dismiss="modal">Listo <span class="badge text-bg-light" id="productos-en-venta">0</span></button>
+    </div>
+  </div></div></div>
 
   <!-- Modal: buscar cliente -->
   <div class="modal fade" id="modal-buscar-cliente" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">

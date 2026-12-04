@@ -47,8 +47,6 @@
           { campo: 'precio_venta', titulo: 'Precio', clase: 'money', formato: dinero },
           { campo: 'existencia', titulo: 'Existencia', clase: 'text-end',
             formato: (v, f) => v <= f.existencia_minima ? `<span class="badge text-bg-danger" title="En o debajo del mínimo (${f.existencia_minima})">${v}</span>` : v },
-          { campo: 'id_producto', titulo: '', clase: 'text-end',
-            formato: (v) => `<button class="btn btn-sm btn-outline-secondary" data-kardex="${v}" title="Ver kárdex"><i class="bi bi-clock-history"></i> Kárdex</button>` },
         ],
         campos: [
           { campo: 'codigo', etiqueta: 'Código', requerido: true, col: 4 },
@@ -71,17 +69,17 @@
             opciones: Object.entries(sat.unidades).map(([k, v]) => [k, `${k} · ${v}`]) },
         ],
         puedeEditar: () => ES_ADMIN(),
-        puedeEliminar: () => ES_ADMIN(),
+        // Los productos no se borran (están en ventas, compras y reportes): el administrador los deshabilita
+        estado: true,
+        acciones: [{ texto: 'Kárdex', icono: 'clock-history', titulo: 'Ver entradas y salidas', alClic: (p) => verKardex(p.id_producto) }],
       });
     })().catch(avisarError);
 
     const TIPOS = { inicial: ['Existencia inicial', 'secondary'], venta: ['Venta', 'danger'], compra: ['Compra', 'success'], cancelacion: ['Cancelación de venta', 'warning'] };
     const modalK = new bootstrap.Modal(document.getElementById('modal-kardex'));
-    document.getElementById('catalogo').addEventListener('click', async (e) => {
-      const b = e.target.closest('[data-kardex]');
-      if (!b) return;
+    async function verKardex(id) {
       try {
-        const k = await API.get(`/productos/${b.dataset.kardex}/movimientos`);
+        const k = await API.get(`/productos/${id}/movimientos`);
         document.getElementById('k-titulo').textContent = `${k.producto.codigo} ${k.producto.nombre} (existencia ${k.producto.existencia})`;
         document.getElementById('k-filas').innerHTML = k.movimientos.map((m) => `<tr><td>${fecha(m.fecha)}</td>
           <td><span class="badge text-bg-${TIPOS[m.tipo][1]}">${TIPOS[m.tipo][0]}</span></td><td>${esc(m.referencia || '')}</td>
@@ -90,7 +88,7 @@
           || '<tr><td colspan="6" class="text-center text-muted">Sin movimientos</td></tr>';
         modalK.show();
       } catch (err) { avisarError(err); }
-    });
+    }
   </script>
 </body>
 </html>

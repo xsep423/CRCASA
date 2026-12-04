@@ -33,7 +33,9 @@
         { campo: 'rfc', etiqueta: 'RFC' },
         { campo: 'direccion', etiqueta: 'Dirección' },
       ],
-      puedeEliminar: () => true,
+      // No se borran (sus compras están en los reportes): se deshabilitan
+      estado: true,
+      acciones: [{ texto: 'Compras', icono: 'clock-history', titulo: 'Ver lo que se le ha comprado', alClic: (p) => verComprasProveedor(p.id_proveedor).catch(avisarError) }],
     });
   </script>
 </body>

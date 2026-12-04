@@ -77,7 +77,10 @@
           form.regimen_fiscal.addEventListener('change', () => filtrar(form));
         },
         puedeEditar: (c) => c.codigo !== 'PG',
-        puedeEliminar: (c) => ES_ADMIN() && c.codigo !== 'PG',
+        // Los clientes no se borran (sus ventas están en los reportes): el administrador los deshabilita
+        estado: true,
+        puedeDeshabilitar: (c) => c.codigo !== 'PG',
+        acciones: [{ texto: 'Compras', icono: 'clock-history', titulo: 'Ver lo que ha comprado', alClic: (c) => verHistorialCliente(c.id_cliente).catch(avisarError) }],
       });
     })().catch(avisarError);
   </script>

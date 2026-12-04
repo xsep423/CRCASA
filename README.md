@@ -119,25 +119,31 @@ Cada push a `main` vuelve a desplegar solo.
 
 ## Pantallas
 
+El menú es una barra lateral con tres grupos: **Mostrador** (Vender, Cotizaciones, Ventas, Mi caja), **Catálogos** (Productos, Clientes, Proveedores) y **Administración** (Resumen del día, Compras, Facturación, Reportes, Bitácora). Cada empleado solo ve lo que le corresponde según su rol. En celular el menú se abre con el botón ☰.
+
 | Pantalla | Archivo | Roles |
 |---|---|---|
 | Inicio de sesión (empleados) | `index.html` | Todos |
-| Captura de venta / cotización (carátula) | `venta.html` | Todos |
+| Vender: captura de venta / cotización (carátula) | `venta.html` | Todos |
 | Cotizaciones | `cotizaciones.html` | Todos |
 | Ventas, pedidos para recoger y solicitudes de factura | `ventas.html` | Todos (cancelar: admin) |
 | Papelerías que usan el sistema | `papelerias.html` | Soporte |
 | Mi caja: apertura, entradas/salidas y corte | `corte.html` | Todos (el administrador ve las cajas abiertas y los cortes de toda la papelería) |
 | Reportes de ventas e inventario | `reportes.html` | Administrador |
 | Bitácora | `bitacora.html` | Administrador |
-| Clientes | `clientes.html` | Todos (descuento y baja: admin) |
-| Productos | `productos.html` | Consulta todos, edición admin |
+| Clientes, con su historial de compras | `clientes.html` | Todos (descuento y deshabilitar: admin) |
+| Productos, con su kárdex | `productos.html` | Consulta todos, edición y deshabilitar admin |
 | Compras a proveedores | `compras.html` | Admin |
-| Proveedores | `proveedores.html` | Admin |
-| Panel (resumen, reglas de descuento, clasificaciones) | `panel.html` | Admin |
+| Proveedores, con lo que se les ha comprado | `proveedores.html` | Admin |
+| Resumen del día (indicadores, reglas, clasificaciones) | `panel.html` | Admin |
 | Usuarios | `usuarios.html` | Soporte |
 | Nota de venta / cotización imprimible | `nota.html` | Todos |
 
-**Atajos en la captura:** Enter agrega el producto (acepta lector de código de barras) · F2 registra la venta · F4 guarda la cotización.
+**Pantalla Vender** (pensada como los puntos de venta de mostrador): un solo buscador arriba donde se escanea el código de barras o se escribe el código o nombre (aparecen sugerencias; flechas + Enter o clic), el catálogo completo en el botón **Productos (F3)** igual que *Elegir cliente*, la lista de lo que lleva el cliente con botones − / + y, a la derecha, el cliente, el total grande, la forma de pago en un toque y el botón **Cobrar**.
+
+**Atajos:** F1 buscar producto (desde cualquier pantalla lleva a Vender) · F3 todos los productos · F6 elegir cliente · F2 cobrar · F4 guardar como cotización.
+
+**Nada que aparezca en reportes se borra.** Productos, clientes y proveedores se *deshabilitan*: dejan de aparecer para vender, cotizar o comprar, pero sus ventas, compras y kárdex se conservan, y el administrador los puede volver a habilitar (filtro *Activos / Deshabilitados / Todos*). Una clasificación solo se puede eliminar si nunca tuvo productos.
 
 ## API
 
@@ -147,8 +153,11 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 |---|---|---|
 | POST | `/api/auth/login` | Público |
 | GET | `/api/productos?buscar=&clasificacion=&bajo_minimo=1` · `/api/productos/codigo/:codigo` | Todos |
-| POST / PUT / DELETE | `/api/productos/:id` | Admin |
+| POST / PUT | `/api/productos/:id` · `PUT /api/productos/:id/estado` (habilitar / deshabilitar) · `?estado=deshabilitados\|todos` | Admin |
+| GET | `/api/productos/:id/movimientos` (kárdex) | Todos |
 | GET / POST / PUT | `/api/clientes` · `/api/clientes/codigo/:codigo` | Todos (el % solo lo cambia admin) |
+| GET | `/api/clientes/:id/historial` (compras, cotizaciones y lo que más se lleva) | Todos |
+| PUT | `/api/clientes/:id/estado` · `/api/proveedores/:id/estado` · GET `/api/proveedores/:id/compras` | Admin |
 | CRUD | `/api/clasificaciones`, `/api/proveedores` | Admin (consulta de clasificaciones: todos) |
 | GET / POST / PUT | `/api/cotizaciones` | Todos |
 | POST | `/api/cotizaciones/:id/convertir` · `/api/cotizaciones/:id/cancelar` | Todos |

@@ -45,7 +45,7 @@ router.get('/productos/:id', todos, m(productos.obtener));
 router.get('/productos/:id/movimientos', todos, m(productos.movimientos));
 router.post('/productos', soloAdmin, m(productos.crear));
 router.put('/productos/:id', soloAdmin, m(productos.actualizar));
-router.delete('/productos/:id', soloAdmin, m(productos.eliminar));
+router.put('/productos/:id/estado', soloAdmin, m(productos.cambiarEstado));
 
 // ---------- Clasificaciones ----------
 router.get('/clasificaciones', todos, m(clasificaciones.listar));
@@ -59,13 +59,15 @@ router.get('/clientes/codigo/:codigo', todos, m(clientes.porCodigo));
 router.get('/clientes/:id', todos, m(clientes.obtener));
 router.post('/clientes', todos, m(clientes.crear));
 router.put('/clientes/:id', todos, m(clientes.actualizar));
-router.delete('/clientes/:id', soloAdmin, m(clientes.eliminar));
+router.put('/clientes/:id/estado', soloAdmin, m(clientes.cambiarEstado));
+router.get('/clientes/:id/historial', todos, m(clientes.historial));
 
 // ---------- Proveedores (a quienes compramos) ----------
 router.get('/proveedores', soloAdmin, m(proveedores.listar));
 router.post('/proveedores', soloAdmin, m(proveedores.crear));
 router.put('/proveedores/:id', soloAdmin, m(proveedores.actualizar));
-router.delete('/proveedores/:id', soloAdmin, m(proveedores.eliminar));
+router.put('/proveedores/:id/estado', soloAdmin, m(proveedores.cambiarEstado));
+router.get('/proveedores/:id/compras', soloAdmin, m(proveedores.compras));
 
 // ---------- Cotizaciones (no afectan existencia) ----------
 router.get('/cotizaciones', todos, m(cotizaciones.listar));

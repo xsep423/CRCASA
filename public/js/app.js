@@ -55,24 +55,28 @@ const API = {
 
 const ES_ADMIN = () => ['administrador', 'soporte'].includes(API.usuario()?.rol);
 
-// Menú según el rol del empleado. Lo de administración va agrupado en un submenú.
+// Menú lateral según el rol del empleado, en tres grupos (como los puntos de venta comerciales):
+// lo del mostrador arriba, los catálogos en medio y la administración abajo.
 const T = ['capturista', 'administrador', 'soporte'];
 const A = ['administrador', 'soporte'];
 const MENU = [
-  { href: '/venta.html', texto: 'Captura', icono: 'cart3', roles: T },
+  { grupo: 'Mostrador' },
+  { href: '/venta.html', texto: 'Vender', icono: 'cart3', roles: T, atajo: 'F1' },
   { href: '/cotizaciones.html', texto: 'Cotizaciones', icono: 'file-earmark-text', roles: T },
   { href: '/ventas.html', texto: 'Ventas', icono: 'receipt', roles: T },
-  { href: '/clientes.html', texto: 'Clientes', icono: 'people', roles: T },
-  { href: '/productos.html', texto: 'Productos', icono: 'box-seam', roles: T },
   { href: '/corte.html', texto: 'Mi caja', icono: 'cash-stack', roles: T },
-  { href: '/panel.html', texto: 'Panel', icono: 'speedometer2', roles: A },
-  { href: '/compras.html', texto: 'Compras', icono: 'truck', roles: A, grupo: true },
-  { href: '/proveedores.html', texto: 'Proveedores', icono: 'building', roles: A, grupo: true },
-  { href: '/facturacion.html', texto: 'Facturación', icono: 'file-earmark-ruled', roles: A, grupo: true },
-  { href: '/reportes.html', texto: 'Reportes', icono: 'bar-chart', roles: A, grupo: true },
-  { href: '/bitacora.html', texto: 'Bitácora', icono: 'journal-text', roles: A, grupo: true },
-  { href: '/usuarios.html', texto: 'Usuarios', icono: 'person-gear', roles: ['soporte'], grupo: true },
-  { href: '/papelerias.html', texto: 'Papelerías', icono: 'shop', roles: ['soporte'], grupo: true },
+  { grupo: 'Catálogos' },
+  { href: '/productos.html', texto: 'Productos', icono: 'box-seam', roles: T },
+  { href: '/clientes.html', texto: 'Clientes', icono: 'people', roles: T },
+  { href: '/proveedores.html', texto: 'Proveedores', icono: 'building', roles: A },
+  { grupo: 'Administración', roles: A },
+  { href: '/panel.html', texto: 'Resumen del día', icono: 'speedometer2', roles: A },
+  { href: '/compras.html', texto: 'Compras', icono: 'truck', roles: A },
+  { href: '/facturacion.html', texto: 'Facturación', icono: 'file-earmark-ruled', roles: A },
+  { href: '/reportes.html', texto: 'Reportes', icono: 'bar-chart', roles: A },
+  { href: '/bitacora.html', texto: 'Bitácora', icono: 'journal-text', roles: A },
+  { href: '/usuarios.html', texto: 'Usuarios', icono: 'person-gear', roles: ['soporte'] },
+  { href: '/papelerias.html', texto: 'Papelerías', icono: 'shop', roles: ['soporte'] },
 ];
 
 const ETIQUETA_ROL = { capturista: 'Capturista', administrador: 'Administrador', soporte: 'Soporte técnico' };
@@ -84,44 +88,47 @@ function requerirSesion(roles) {
   if (roles && !roles.includes(u.rol)) { location.href = '/venta.html'; throw new Error('Sin permiso'); }
   const nav = document.getElementById('nav');
   if (nav) {
-    const mios = MENU.filter((m) => m.roles.includes(u.rol));
-    const link = (m) => `<li class="nav-item"><a class="nav-link ${location.pathname === m.href ? 'active' : ''}" href="${m.href}">
-         <i class="bi bi-${m.icono}"></i> ${m.texto}</a></li>`;
-    const grupo = mios.filter((m) => m.grupo);
-    const enGrupo = grupo.some((m) => m.href === location.pathname);
+    const visibles = MENU.filter((m) => !m.roles || m.roles.includes(u.rol));
+    const items = visibles.map((m) => m.grupo
+      ? `<div class="menu-grupo">${m.grupo}</div>`
+      : `<a class="menu-item ${location.pathname === m.href ? 'activo' : ''}" href="${m.href}"><i class="bi bi-${m.icono}"></i><span>${m.texto}</span>${m.atajo ? `<kbd>${m.atajo}</kbd>` : ''}</a>`).join('');
+    const iniciales = u.nombre.split(/\s+/).slice(0, 2).map((x) => x[0]).join('').toUpperCase();
+    document.body.classList.add('con-menu');
     nav.innerHTML = `
-      <nav class="navbar navbar-dark navbar-expand-xl no-print">
-        <div class="container-fluid">
-          <a class="navbar-brand fw-bold" href="/venta.html">CRCASA</a>
-          <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#menu"><span class="navbar-toggler-icon"></span></button>
-          <div class="collapse navbar-collapse" id="menu">
-            <ul class="navbar-nav me-auto">${mios.filter((m) => !m.grupo).map(link).join('')}
-              ${grupo.length ? `<li class="nav-item dropdown">
-                <a class="nav-link dropdown-toggle ${enGrupo ? 'active' : ''}" href="#" role="button" data-bs-toggle="dropdown"><i class="bi bi-gear"></i> Administración</a>
-                <ul class="dropdown-menu">${grupo.map((m) => `<li><a class="dropdown-item ${location.pathname === m.href ? 'active' : ''}" href="${m.href}"><i class="bi bi-${m.icono}"></i> ${m.texto}</a></li>`).join('')}</ul>
-              </li>` : ''}
-            </ul>
-            ${u.rol === 'soporte'
-              ? `<select id="cambiar-papeleria" class="form-select form-select-sm me-3" style="width:200px" title="Papelería con la que trabajas">
-                   <option>${esc(u.papeleria || 'Selecciona papelería')}</option></select>`
-              : `<span class="navbar-text text-white me-3 papeleria-actual" title="${esc(u.papeleria || '')}"><i class="bi bi-shop"></i> ${esc(u.papeleria || '')}</span>`}
-            ${u.id_papeleria ? '<a id="estado-caja" href="/corte.html" class="btn btn-sm me-2 btn-outline-light" title="Estado de tu caja"><i class="bi bi-cash-stack"></i> Caja…</a>' : ''}
-            <div class="dropdown">
-              <button class="btn btn-outline-light btn-sm dropdown-toggle" data-bs-toggle="dropdown">
-                <i class="bi bi-person-circle"></i> ${esc(u.nombre)}</button>
-              <ul class="dropdown-menu dropdown-menu-end">
-                <li><h6 class="dropdown-header">${ETIQUETA_ROL[u.rol]}${u.papeleria ? ` · ${esc(u.papeleria)}` : ''}</h6></li>
-                <li><a class="dropdown-item" href="#" id="menu-password"><i class="bi bi-key"></i> Cambiar mi contraseña</a></li>
-                <li><hr class="dropdown-divider"></li>
-                <li><a class="dropdown-item" href="#" onclick="API.cerrarSesion()"><i class="bi bi-box-arrow-right"></i> Salir</a></li>
-              </ul>
-            </div>
-          </div>
+      <aside class="menu-lateral no-print" id="menu-lateral">
+        <a class="menu-marca" href="/venta.html"><i class="bi bi-shop-window"></i> CRCASA</a>
+        ${u.rol === 'soporte'
+          ? `<select id="cambiar-papeleria" class="form-select form-select-sm menu-papeleria" title="Papelería con la que trabajas"><option>${esc(u.papeleria || 'Selecciona papelería')}</option></select>`
+          : `<div class="menu-papeleria text-truncate" title="${esc(u.papeleria || '')}"><i class="bi bi-geo-alt"></i> ${esc(u.papeleria || '')}</div>`}
+        <nav class="menu-items">${items}</nav>
+        <div class="dropup menu-usuario">
+          <button class="btn w-100 text-start d-flex align-items-center gap-2" data-bs-toggle="dropdown">
+            <span class="avatar">${esc(iniciales)}</span>
+            <span class="text-truncate"><span class="d-block text-truncate">${esc(u.nombre)}</span><small>${ETIQUETA_ROL[u.rol]}</small></span>
+            <i class="bi bi-three-dots-vertical ms-auto"></i></button>
+          <ul class="dropdown-menu">
+            <li><a class="dropdown-item" href="#" id="menu-password"><i class="bi bi-key"></i> Cambiar mi contraseña</a></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><a class="dropdown-item" href="#" onclick="API.cerrarSesion()"><i class="bi bi-box-arrow-right"></i> Salir</a></li>
+          </ul>
         </div>
-      </nav>`;
+      </aside>
+      <div class="menu-fondo no-print" id="menu-fondo"></div>
+      <header class="barra-superior no-print">
+        <button class="btn btn-sm btn-light d-lg-none" id="btn-menu" title="Menú"><i class="bi bi-list fs-5"></i></button>
+        <span class="barra-titulo">${new Date().toLocaleDateString('es-MX', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        ${u.id_papeleria ? '<a id="estado-caja" href="/corte.html" class="btn btn-sm btn-outline-secondary ms-auto" title="Estado de tu caja"><i class="bi bi-cash-stack"></i> Caja…</a>' : ''}
+      </header>`;
+    const abrirMenu = (si) => document.body.classList.toggle('menu-abierto', si);
+    document.getElementById('btn-menu').addEventListener('click', () => abrirMenu(true));
+    document.getElementById('menu-fondo').addEventListener('click', () => abrirMenu(false));
     if (u.rol === 'soporte') prepararCambioPapeleria(u);
     document.getElementById('menu-password').addEventListener('click', (e) => { e.preventDefault(); abrirCambioPassword(); });
     if (u.id_papeleria) refrescarCaja().catch(() => {});
+    // F1 en cualquier pantalla lleva a vender (en la pantalla de venta, F1 enfoca el buscador)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F1' && location.pathname !== '/venta.html') { e.preventDefault(); location.href = '/venta.html'; }
+    });
   }
   return u;
 }
@@ -134,7 +141,7 @@ async function refrescarCaja() {
   const c = await _caja;
   const b = document.getElementById('estado-caja');
   if (b) {
-    b.className = `btn btn-sm me-2 ${c.abierta ? (c.de_otro_dia ? 'btn-warning' : 'btn-success') : 'btn-outline-warning'}`;
+    b.className = `btn btn-sm ms-auto ${c.abierta ? (c.de_otro_dia ? 'btn-warning' : 'btn-outline-success') : 'btn-outline-warning'}`;
     b.innerHTML = c.abierta
       ? `<i class="bi bi-unlock"></i> Caja abierta · ${dinero(c.efectivo_esperado)}`
       : '<i class="bi bi-lock"></i> Caja cerrada';
@@ -338,6 +345,9 @@ const textoPago = (v) => v.metodo_pago === 'tarjeta'
 //   columnas: [{ campo, titulo, formato(valor, fila), clase }]
 //   campos:   [{ campo, etiqueta, tipo, opciones:[[valor,texto]], sugerencias:[[valor,texto]], requerido, soloAdmin, soloAlCrear, ayuda, col }]
 //             { seccion: 'Título', ayuda } dibuja un subtítulo dentro del formulario
+//   acciones: [{ texto, icono, titulo, alClic(fila) }] botones extra por renglón (kárdex, historial...)
+//   estado:   true -> lo que aparece en reportes no se borra: el administrador lo deshabilita / habilita
+//             (PUT endpoint/:id/estado) y puede filtrar activos, deshabilitados o todos
 function Catalogo(cfg) {
   const cont = document.querySelector(cfg.contenedor);
   const idModal = `modal-${cfg.endpoint.replace(/\W/g, '')}`;
@@ -346,7 +356,10 @@ function Catalogo(cfg) {
 
   cont.innerHTML = `
     <div class="d-flex flex-wrap gap-2 mb-3">
-      ${cfg.buscar !== false ? `<input class="form-control buscar" style="max-width:340px" placeholder="${cfg.placeholder || 'Buscar...'}">` : ''}
+      ${cfg.buscar !== false ? `<div class="input-group" style="max-width:340px"><span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+        <input class="form-control buscar border-start-0" placeholder="${cfg.placeholder || 'Buscar...'}"></div>` : ''}
+      ${cfg.estado && ES_ADMIN() ? `<select class="form-select filtro-estado" style="max-width:190px" title="Mostrar">
+        <option value="activos">Activos</option><option value="deshabilitados">Deshabilitados</option><option value="todos">Todos</option></select>` : ''}
       ${cfg.puedeCrear !== false ? `<button class="btn btn-primary ms-auto nuevo"><i class="bi bi-plus-lg"></i> ${cfg.textoNuevo || 'Nuevo'}</button>` : ''}
     </div>
     <div class="card"><div class="table-responsive">
@@ -421,13 +434,25 @@ function Catalogo(cfg) {
   async function cargar() {
     try {
       const q = cont.querySelector('.buscar')?.value.trim();
-      filas = await API.get(cfg.endpoint + (q ? `?buscar=${encodeURIComponent(q)}` : ''));
-      tbody.innerHTML = filas.length ? filas.map((f, i) => `<tr>
-        ${cfg.columnas.map((c) => `<td class="${c.clase || ''}">${c.formato ? c.formato(f[c.campo], f) : esc(f[c.campo])}</td>`).join('')}
-        <td class="text-end text-nowrap">
-          ${(cfg.puedeEditar ? cfg.puedeEditar(f) : true) ? `<button class="btn btn-sm btn-outline-primary" data-editar="${i}" title="Editar"><i class="bi bi-pencil"></i></button>` : ''}
-          ${(cfg.puedeEliminar ? cfg.puedeEliminar(f) : false) ? `<button class="btn btn-sm btn-outline-danger" data-eliminar="${i}" title="Dar de baja"><i class="bi bi-trash"></i></button>` : ''}
-        </td></tr>`).join('')
+      const params = new URLSearchParams();
+      if (q) params.set('buscar', q);
+      const est = cont.querySelector('.filtro-estado')?.value;
+      if (est && est !== 'activos') params.set('estado', est);
+      filas = await API.get(cfg.endpoint + (params.size ? `?${params}` : ''));
+      const puedeCambiarEstado = (f) => cfg.estado && ES_ADMIN() && (cfg.puedeDeshabilitar ? cfg.puedeDeshabilitar(f) : true);
+      tbody.innerHTML = filas.length ? filas.map((f, i) => {
+        const inactivo = cfg.estado && Number(f.activo) === 0;
+        return `<tr class="${inactivo ? 'fila-inactiva' : ''}">
+        ${cfg.columnas.map((c, j) => `<td class="${c.clase || ''}">${c.formato ? c.formato(f[c.campo], f) : esc(f[c.campo])}${j === 1 && inactivo ? ' <span class="badge text-bg-secondary">Deshabilitado</span>' : ''}</td>`).join('')}
+        <td class="text-end text-nowrap acciones">
+          ${(cfg.acciones || []).map((a, k) => `<button class="btn btn-sm btn-outline-secondary" data-accion="${k}" data-i="${i}" title="${a.titulo || a.texto}"><i class="bi bi-${a.icono}"></i> ${a.texto}</button>`).join('')}
+          ${!inactivo && (cfg.puedeEditar ? cfg.puedeEditar(f) : true) ? `<button class="btn btn-sm btn-outline-primary" data-editar="${i}" title="Editar"><i class="bi bi-pencil"></i></button>` : ''}
+          ${puedeCambiarEstado(f) ? (inactivo
+            ? `<button class="btn btn-sm btn-outline-success" data-estado="${i}" title="Volver a habilitar"><i class="bi bi-arrow-counterclockwise"></i> Habilitar</button>`
+            : `<button class="btn btn-sm btn-outline-secondary" data-estado="${i}" title="Deshabilitar: ya no aparece para vender, pero se conserva en los reportes"><i class="bi bi-slash-circle"></i></button>`) : ''}
+          ${(cfg.puedeEliminar ? cfg.puedeEliminar(f) : false) ? `<button class="btn btn-sm btn-outline-danger" data-eliminar="${i}" title="Eliminar (no se ha usado)"><i class="bi bi-trash"></i></button>` : ''}
+        </td></tr>`;
+      }).join('')
         : `<tr><td colspan="${cfg.columnas.length + 1}" class="text-center text-muted py-4">Sin registros</td></tr>`;
     } catch (err) { avisarError(err); }
   }
@@ -435,14 +460,24 @@ function Catalogo(cfg) {
   tbody.addEventListener('click', async (e) => {
     const ed = e.target.closest('[data-editar]');
     const el = e.target.closest('[data-eliminar]');
+    const ac = e.target.closest('[data-accion]');
+    const st = e.target.closest('[data-estado]');
     if (ed) abrir(filas[ed.dataset.editar]);
+    if (ac) cfg.acciones[ac.dataset.accion].alClic(filas[ac.dataset.i]);
+    if (st) {
+      const fila = filas[st.dataset.estado];
+      const activar = Number(fila.activo) === 0;
+      if (!activar && !confirm(`¿Deshabilitar "${fila.nombre}"?\n\nYa no aparecerá para vender ni cotizar, pero sus movimientos se conservan en los reportes. Lo puedes volver a habilitar cuando quieras.`)) return;
+      try { avisar((await API.put(`${cfg.endpoint}/${fila[cfg.id]}/estado`, { activo: activar })).mensaje); cargar(); } catch (err) { avisarError(err); }
+    }
     if (el) {
       const fila = filas[el.dataset.eliminar];
-      if (!confirm(`¿Dar de baja "${fila.nombre}"?`)) return;
+      if (!confirm(`¿Eliminar "${fila.nombre}"? No se ha usado en ningún movimiento.`)) return;
       try { avisar((await API.del(`${cfg.endpoint}/${fila[cfg.id]}`)).mensaje); cargar(); } catch (err) { avisarError(err); }
     }
   });
   cont.querySelector('.nuevo')?.addEventListener('click', () => abrir());
+  cont.querySelector('.filtro-estado')?.addEventListener('change', cargar);
   let t;
   cont.querySelector('.buscar')?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(cargar, 250); });
 
@@ -453,3 +488,79 @@ function Catalogo(cfg) {
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') document.getElementById('resultados-busqueda')?.classList.add('d-none');
 });
+
+// ---------- Historial (como el kárdex, pero de un cliente o de un proveedor) ----------
+function modalHistorial() {
+  let el = document.getElementById('modal-historial');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'modal fade';
+    el.id = 'modal-historial';
+    el.tabIndex = -1;
+    el.innerHTML = `<div class="modal-dialog modal-xl modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"></h5><button class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body"></div></div></div>`;
+    document.body.appendChild(el);
+  }
+  return { el, modal: bootstrap.Modal.getOrCreateInstance(el) };
+}
+const dato = (titulo, valor, nota = '') => `<div class="col-6 col-md"><div class="dato-resumen"><div class="small text-muted">${titulo}</div>
+  <div class="fs-5 fw-semibold">${valor}</div>${nota ? `<div class="small text-muted">${nota}</div>` : ''}</div></div>`;
+
+async function verHistorialCliente(id) {
+  const h = await API.get(`/clientes/${id}/historial`);
+  const { el, modal } = modalHistorial();
+  const r = h.resumen;
+  el.querySelector('.modal-title').innerHTML = `<i class="bi bi-clock-history"></i> Compras de ${esc(h.cliente.nombre)} <small class="text-muted">${esc(h.cliente.codigo)}</small>`;
+  const factura = (v) => v.factura === 'timbrada' ? '<span class="badge text-bg-success">Facturada</span>'
+    : v.factura === 'cancelada' ? '<span class="badge text-bg-secondary">CFDI cancelado</span>'
+    : v.factura ? '<span class="badge text-bg-warning">Factura pendiente</span>' : '';
+  el.querySelector('.modal-body').innerHTML = `
+    <div class="row g-2 mb-3">
+      ${dato('Compras', r.compras, r.primera ? `desde ${fechaCorta(r.primera)}` : 'sin compras')}
+      ${dato('Total comprado', dinero(r.total))}
+      ${dato('Ticket promedio', dinero(r.promedio))}
+      ${dato('Ahorró con su descuento', dinero(r.ahorro), `descuento actual ${Number(h.cliente.porcentaje_descuento)}%`)}
+      ${dato('Última compra', r.ultima ? fechaCorta(r.ultima) : '—')}
+    </div>
+    <div class="row g-3">
+      <div class="col-lg-8">
+        <h6>Ventas</h6>
+        <div class="table-responsive"><table class="table table-sm table-hover align-middle">
+          <thead class="table-light"><tr><th>Folio</th><th>Fecha</th><th>Pago</th><th class="text-end">Productos</th><th class="money">Total</th><th>Estado</th><th></th></tr></thead>
+          <tbody>${h.ventas.map((v) => `<tr class="${v.estado === 'cancelada' ? 'fila-inactiva' : ''}">
+            <td class="fw-semibold">${v.folio}</td><td>${fecha(v.fecha)}</td><td>${textoPago(v)}</td><td class="text-end">${v.productos}</td>
+            <td class="money">${dinero(v.total)}</td><td>${badgeEstado(v.estado)} ${factura(v)}</td>
+            <td class="text-end"><a class="btn btn-sm btn-outline-secondary" href="/nota.html?tipo=venta&id=${v.id_venta}" target="_blank" title="Ver nota"><i class="bi bi-eye"></i></a></td></tr>`).join('')
+            || '<tr><td colspan="7" class="text-center text-muted py-3">Todavía no ha comprado</td></tr>'}</tbody>
+        </table></div>
+      </div>
+      <div class="col-lg-4">
+        <h6>Lo que más se lleva</h6>
+        <ul class="list-group mb-3">${h.productos.map((p) => `<li class="list-group-item d-flex justify-content-between"><span>${esc(p.nombre)}</span>
+          <span class="text-muted text-nowrap">${p.piezas} pzas</span></li>`).join('') || '<li class="list-group-item text-muted">—</li>'}</ul>
+        <h6>Cotizaciones</h6>
+        <ul class="list-group">${h.cotizaciones.map((c) => `<a class="list-group-item list-group-item-action d-flex justify-content-between align-items-center"
+            href="/nota.html?tipo=cotizacion&id=${c.id_cotizacion}" target="_blank"><span>#${c.folio} · ${fechaCorta(c.fecha)}<br>${badgeEstado(c.estado)}</span>
+            <span class="money">${dinero(c.total)}</span></a>`).join('') || '<li class="list-group-item text-muted">Sin cotizaciones</li>'}</ul>
+      </div>
+    </div>`;
+  modal.show();
+}
+
+async function verComprasProveedor(id) {
+  const h = await API.get(`/proveedores/${id}/compras`);
+  const { el, modal } = modalHistorial();
+  const r = h.resumen;
+  el.querySelector('.modal-title').innerHTML = `<i class="bi bi-clock-history"></i> Compras a ${esc(h.proveedor.nombre)}`;
+  el.querySelector('.modal-body').innerHTML = `
+    <div class="row g-2 mb-3">
+      ${dato('Compras', r.compras)}${dato('Total comprado', dinero(r.total))}${dato('Última compra', r.ultima ? fechaCorta(r.ultima) : '—')}
+    </div>
+    <table class="table table-sm table-hover"><thead class="table-light"><tr><th>Folio</th><th>Fecha</th><th>Folio del proveedor</th>
+      <th class="text-end">Productos</th><th class="money">Total</th><th>Registró</th></tr></thead>
+      <tbody>${h.compras.map((c) => `<tr><td class="fw-semibold">${c.folio}</td><td>${fecha(c.fecha)}</td><td>${esc(c.folio_proveedor || '—')}</td>
+        <td class="text-end">${c.productos}</td><td class="money">${dinero(c.total)}</td><td>${esc(c.usuario)}</td></tr>`).join('')
+        || '<tr><td colspan="6" class="text-center text-muted py-3">Todavía no se le ha comprado</td></tr>'}</tbody></table>`;
+  modal.show();
+}

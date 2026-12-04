@@ -5,15 +5,17 @@ const { bitacora } = require('../services/registro');
 const sat = require('../services/sat');
 
 const CAMPOS = `id_cliente, codigo, nombre, telefono, email, rfc, direccion, porcentaje_descuento,
-  razon_social, regimen_fiscal, codigo_postal_fiscal, uso_cfdi`;
+  razon_social, regimen_fiscal, codigo_postal_fiscal, uso_cfdi, activo`;
+const FILTRO_ESTADO = { activos: ' AND activo = 1', deshabilitados: ' AND activo = 0', todos: '' };
 
 // GET /api/clientes?buscar=
 async function listar(req, res) {
   const { buscar } = req.query;
-  let sql = `SELECT ${CAMPOS} FROM clientes WHERE activo = 1 AND id_papeleria = ?`;
+  const estado = esAdmin(req.usuario) && FILTRO_ESTADO[req.query.estado] !== undefined ? req.query.estado : 'activos';
+  let sql = `SELECT ${CAMPOS} FROM clientes WHERE id_papeleria = ?${FILTRO_ESTADO[estado]}`;
   const params = [pid(req)];
   if (buscar) { sql += ' AND (codigo LIKE ? OR nombre LIKE ? OR telefono LIKE ? OR rfc LIKE ?)'; params.push(`${buscar}%`, `%${buscar}%`, `${buscar}%`, `${buscar}%`); }
-  sql += ' ORDER BY (codigo = "PG") DESC, nombre LIMIT 200';
+  sql += ' ORDER BY (codigo = "PG") DESC, activo DESC, nombre LIMIT 500';
   const [rows] = await pool.query(sql, params);
   res.json(rows);
 }
@@ -95,12 +97,49 @@ async function actualizar(req, res) {
   res.json({ mensaje: 'Cliente actualizado' });
 }
 
-// DELETE /api/clientes/:id (admin) — baja lógica
-async function eliminar(req, res) {
-  const [r] = await pool.query("UPDATE clientes SET activo = 0 WHERE id_cliente = ? AND id_papeleria = ? AND codigo <> 'PG'",
-    [req.params.id, pid(req)]);
-  if (!r.affectedRows) throw new HttpError(404, 'Cliente no encontrado');
-  res.json({ mensaje: 'Cliente dado de baja' });
+// PUT /api/clientes/:id/estado {activo} (admin) — el cliente nunca se borra: sus ventas siguen en los reportes.
+// Deshabilitado ya no aparece para venderle ni cotizarle; se puede volver a habilitar.
+async function cambiarEstado(req, res) {
+  const activo = req.body.activo ? 1 : 0;
+  const [c] = await pool.query('SELECT codigo, nombre FROM clientes WHERE id_cliente = ? AND id_papeleria = ?', [req.params.id, pid(req)]);
+  if (!c.length) throw new HttpError(404, 'Cliente no encontrado');
+  if (c[0].codigo === 'PG') throw new HttpError(400, 'El cliente "Público en general" no se puede deshabilitar');
+  await pool.query('UPDATE clientes SET activo = ? WHERE id_cliente = ? AND id_papeleria = ?', [activo, req.params.id, pid(req)]);
+  await bitacora(req.usuario, activo ? 'Habilitar cliente' : 'Deshabilitar cliente', `${c[0].codigo} ${c[0].nombre}`, { idPapeleria: pid(req) });
+  res.json({ mensaje: `${c[0].nombre} ${activo ? 'habilitado' : 'deshabilitado'}` });
 }
 
-module.exports = { listar, porCodigo, obtener, crear, actualizar, eliminar };
+// GET /api/clientes/:id/historial — lo que ha comprado el cliente (como el kárdex de un producto):
+// resumen, sus ventas y cotizaciones, y los productos que más se lleva.
+async function historial(req, res) {
+  const id = req.params.id;
+  const [c] = await pool.query(`SELECT ${CAMPOS} FROM clientes WHERE id_cliente = ? AND id_papeleria = ?`, [id, pid(req)]);
+  if (!c.length) throw new HttpError(404, 'Cliente no encontrado');
+  const [[resumen]] = await pool.query(
+    `SELECT COUNT(*) AS compras, COALESCE(SUM(total), 0) AS total, COALESCE(SUM(descuento), 0) AS ahorro,
+            MIN(fecha) AS primera, MAX(fecha) AS ultima
+     FROM ventas WHERE id_cliente = ? AND id_papeleria = ? AND estado <> 'cancelada'`, [id, pid(req)]);
+  const [ventas] = await pool.query(
+    `SELECT v.id_venta, v.folio, v.fecha, v.total, v.estado, v.metodo_pago, v.tipo_tarjeta,
+            (SELECT COUNT(*) FROM detalle_venta d WHERE d.id_venta = v.id_venta) AS productos,
+            sf.estado_cfdi AS factura
+     FROM ventas v LEFT JOIN solicitudes_factura sf ON sf.id_venta = v.id_venta
+     WHERE v.id_cliente = ? AND v.id_papeleria = ? ORDER BY v.fecha DESC, v.id_venta DESC LIMIT 200`, [id, pid(req)]);
+  const [cotizaciones] = await pool.query(
+    `SELECT id_cotizacion, folio, fecha, vigencia, total, estado FROM cotizaciones
+     WHERE id_cliente = ? AND id_papeleria = ? ORDER BY fecha DESC LIMIT 50`, [id, pid(req)]);
+  const [productos] = await pool.query(
+    `SELECT p.codigo, p.nombre, SUM(d.cantidad) AS piezas, SUM(d.importe) AS importe
+     FROM detalle_venta d JOIN ventas v ON v.id_venta = d.id_venta JOIN productos p ON p.id_producto = d.id_producto
+     WHERE v.id_cliente = ? AND v.id_papeleria = ? AND v.estado <> 'cancelada'
+     GROUP BY p.id_producto, p.codigo, p.nombre ORDER BY piezas DESC LIMIT 5`, [id, pid(req)]);
+  const compras = Number(resumen.compras);
+  res.json({
+    cliente: c[0],
+    resumen: { ...resumen, compras, total: Number(resumen.total), ahorro: Number(resumen.ahorro),
+      promedio: compras ? Math.round(Number(resumen.total) / compras * 100) / 100 : 0 },
+    ventas, cotizaciones, productos,
+  });
+}
+
+module.exports = { listar, porCodigo, obtener, crear, actualizar, cambiarEstado, historial };
