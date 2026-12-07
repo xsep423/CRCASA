@@ -247,6 +247,8 @@ async function datosInventario(req) {
     if (!c) throw new HttpError(400, 'Categoría inválida');
     where += ' AND p.id_clasificacion = ?'; params.push(Number(req.query.categoria)); textos.push(`categoría: ${c.nombre}`);
   }
+  const vista = ['sin_movimiento', 'por_agotarse'].includes(req.query.vista) ? req.query.vista : 'existencias';
+  if (vista !== 'existencias') return datosRotacion(req, vista, where, params, textos);
   if (req.query.reabastecer === '1') { where += ' AND p.existencia <= p.existencia_minima'; textos.push('solo por reabastecer'); }
   const [filas] = await pool.query(
     `SELECT cl.nombre AS categoria, p.codigo, p.nombre, p.existencia, p.existencia_minima, p.costo, p.precio_venta,
@@ -269,7 +271,53 @@ async function datosInventario(req) {
   };
 }
 
-// GET /api/reportes/inventario?categoria=&reabastecer=1
+// Rotación del inventario según lo vendido en los últimos N días:
+//  - sin_movimiento: productos con existencia que no se vendieron en el periodo (dinero parado en el anaquel)
+//  - por_agotarse: cuántos días alcanza la existencia al ritmo de venta del periodo y cuánto conviene comprar
+const DIAS_COBERTURA = 30; // la compra sugerida deja existencia para 30 días
+async function datosRotacion(req, vista, where, params, textos) {
+  const dias = Math.min(365, Math.max(7, Number(req.query.dias) || 30));
+  const hoy = hoyLocal();
+  const desde = masDias(hoy, -(dias - 1));
+  const [prods] = await pool.query(
+    `SELECT cl.nombre AS categoria, cl.nombre AS clasificacion, p.id_producto, p.codigo, p.nombre, p.existencia, p.existencia_minima,
+            p.costo, p.precio_venta, UNIX_TIMESTAMP(img.actualizado) AS imagen_v,
+            ROUND(p.existencia * p.costo, 2) AS valor_costo, ROUND(p.existencia * p.precio_venta, 2) AS valor_venta,
+            COALESCE(SUM(CASE WHEN DATE(v.fecha) >= ? THEN d.cantidad END), 0) AS vendidas,
+            DATE_FORMAT(MAX(v.fecha), '%Y-%m-%d') AS ultima_venta
+     FROM productos p JOIN clasificaciones cl ON cl.id_clasificacion = p.id_clasificacion
+     LEFT JOIN detalle_venta d ON d.id_producto = p.id_producto
+     LEFT JOIN ventas v ON v.id_venta = d.id_venta AND v.estado <> 'cancelada'
+     LEFT JOIN imagenes_producto img ON img.id_producto = p.id_producto
+     WHERE ${where}
+     GROUP BY p.id_producto, cl.nombre, p.codigo, p.nombre, p.existencia, p.existencia_minima, p.costo, p.precio_venta, img.actualizado`,
+    [desde, ...params]);
+  const base = { vista, dias, desde, hasta: hoy, filtros: [...textos, `últimos ${dias} días`] };
+
+  if (vista === 'sin_movimiento') {
+    const filas = prods.filter((p) => Number(p.vendidas) === 0 && p.existencia > 0)
+      .map((p) => ({ ...p, dias_sin_vender: p.ultima_venta ? diasEntre(p.ultima_venta, hoy) : null }))
+      .sort((a, b) => b.valor_costo - a.valor_costo);
+    const suma = (k) => r2(filas.reduce((s, f) => s + Number(f[k]), 0));
+    return { ...base, filas,
+      resumen: { productos: filas.length, piezas: suma('existencia'), valor_costo: suma('valor_costo'), valor_venta: suma('valor_venta'),
+        nunca: filas.filter((f) => !f.ultima_venta).length } };
+  }
+
+  const filas = prods.filter((p) => Number(p.vendidas) > 0).map((p) => {
+    const diario = Number(p.vendidas) / dias;
+    const alcanza = Math.floor(p.existencia / diario);
+    const sugerido = Math.max(0, Math.ceil(diario * DIAS_COBERTURA - p.existencia));
+    return { ...p, diario: Math.round(diario * 100) / 100, alcanza, se_acaba: p.existencia > 0 ? masDias(hoy, alcanza) : hoy,
+      sugerido, costo_sugerido: r2(sugerido * Number(p.costo)) };
+  }).filter((p) => p.alcanza < DIAS_COBERTURA).sort((a, b) => a.alcanza - b.alcanza || b.diario - a.diario);
+  return { ...base, cobertura: DIAS_COBERTURA, filas,
+    resumen: { productos: filas.length, agotados: filas.filter((f) => f.existencia <= 0).length,
+      semana: filas.filter((f) => f.alcanza <= 7).length, piezas_sugeridas: filas.reduce((s, f) => s + f.sugerido, 0),
+      costo_sugerido: r2(filas.reduce((s, f) => s + f.costo_sugerido, 0)) } };
+}
+
+// GET /api/reportes/inventario?categoria=&reabastecer=1&vista=existencias|sin_movimiento|por_agotarse&dias=30
 async function inventario(req, res) {
   res.json(await datosInventario(req));
 }
@@ -279,6 +327,57 @@ async function exportarInventario(req, res) {
   const f = formato(req.query);
   const d = await datosInventario(req);
   const hoy = hoyLocal();
+  if (d.vista === 'sin_movimiento') {
+    return exportar.enviar(res, f, {
+      papeleria: await nombrePapeleria(req),
+      titulo: 'Productos sin movimiento',
+      subtitulo: `Con existencia y sin ventas del ${fechaCorta(d.desde)} al ${fechaCorta(d.hasta)}${d.filtros.length > 1 ? ' · ' + d.filtros.slice(0, -1).join(' · ') : ''}`,
+      hoja: 'Sin movimiento',
+      resumen: [
+        { etiqueta: 'Productos', valor: d.resumen.productos },
+        { etiqueta: 'Piezas', valor: d.resumen.piezas },
+        { etiqueta: 'Dinero parado (a costo)', valor: d.resumen.valor_costo, tipo: 'dinero' },
+        { etiqueta: 'Valor a precio de venta', valor: d.resumen.valor_venta, tipo: 'dinero' },
+        { etiqueta: 'Nunca se han vendido', valor: d.resumen.nunca },
+      ],
+      columnas: [
+        { titulo: 'Código', clave: 'codigo', ancho: 10 },
+        { titulo: 'Producto', clave: 'nombre', ancho: 32 },
+        { titulo: 'Categoría', clave: 'categoria', ancho: 16 },
+        { titulo: 'Existencia', clave: 'existencia', tipo: 'numero', ancho: 10 },
+        { titulo: 'Dinero parado', clave: 'valor_costo', tipo: 'dinero', ancho: 13 },
+        { titulo: 'Última venta', clave: 'ultima_texto', ancho: 13 },
+      ],
+      filas: d.filas.map((x) => ({ ...x, ultima_texto: x.ultima_venta ? fechaCorta(x.ultima_venta) : 'Nunca' })),
+      totales: { codigo: 'Total', existencia: 'SUMA', valor_costo: 'SUMA' },
+    }, `productos-sin-movimiento-${hoy}`);
+  }
+  if (d.vista === 'por_agotarse') {
+    return exportar.enviar(res, f, {
+      papeleria: await nombrePapeleria(req),
+      titulo: 'Productos por agotarse',
+      subtitulo: `Ritmo de venta del ${fechaCorta(d.desde)} al ${fechaCorta(d.hasta)} · la compra sugerida deja existencia para ${d.cobertura} días`,
+      hoja: 'Por agotarse',
+      resumen: [
+        { etiqueta: 'Productos', valor: d.resumen.productos },
+        { etiqueta: 'Ya agotados', valor: d.resumen.agotados },
+        { etiqueta: 'Se acaban en 7 días o menos', valor: d.resumen.semana },
+        { etiqueta: 'Compra sugerida (a costo)', valor: d.resumen.costo_sugerido, tipo: 'dinero' },
+      ],
+      columnas: [
+        { titulo: 'Código', clave: 'codigo', ancho: 10 },
+        { titulo: 'Producto', clave: 'nombre', ancho: 30 },
+        { titulo: 'Existencia', clave: 'existencia', tipo: 'numero', ancho: 10 },
+        { titulo: 'Vende al día', clave: 'diario_texto', ancho: 11 },
+        { titulo: 'Alcanza (días)', clave: 'alcanza', tipo: 'numero', ancho: 12, sinFormula: true },
+        { titulo: 'Se acaba', clave: 'se_acaba_texto', ancho: 12 },
+        { titulo: 'Comprar', clave: 'sugerido', tipo: 'numero', ancho: 9 },
+        { titulo: 'Costo compra', clave: 'costo_sugerido', tipo: 'dinero', ancho: 13 },
+      ],
+      filas: d.filas.map((x) => ({ ...x, diario_texto: `${x.diario.toFixed(1)} pzas`, se_acaba_texto: x.existencia <= 0 ? 'Agotado' : fechaCorta(x.se_acaba) })),
+      totales: { codigo: 'Total', sugerido: 'SUMA', costo_sugerido: 'SUMA' },
+    }, `productos-por-agotarse-${hoy}`);
+  }
   const filas = [];
   for (const c of d.categorias) {
     filas.push({ _tipo: 'grupo', nombre: c.categoria });

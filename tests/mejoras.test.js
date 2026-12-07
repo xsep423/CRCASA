@@ -308,3 +308,32 @@ test('reportes: un solo día se compara con el mismo día de la semana pasada', 
   assert.equal(d.anterior.desde, '2026-11-30');
   assert.equal(d.anterior.hasta, '2026-11-30');
 });
+
+test('inventario: productos sin movimiento (dinero parado) y por agotarse (días que alcanza y compra sugerida)', async () => {
+  const clasif = (await api('adm', 'POST', '/clasificaciones', { nombre: `Rotación ${s}` })).data.id;
+  const quieto = (await api('adm', 'POST', '/productos', { codigo: `RQ-${s}`, nombre: 'Producto quieto', precio_venta: 30, costo: 12, existencia: 5, existencia_minima: 1, id_clasificacion: clasif })).data.id;
+  const rapido = (await api('adm', 'POST', '/productos', { codigo: `RR-${s}`, nombre: 'Producto rápido', precio_venta: 10, costo: 4, existencia: 20, existencia_minima: 1, id_clasificacion: clasif })).data.id;
+  const v = await api('caj', 'POST', '/ventas', { id_cliente: pg, partidas: [{ id_producto: rapido, cantidad: 14 }] });
+  assert.equal(v.status, 201, JSON.stringify(v.data));
+
+  const sm = (await api('adm', 'GET', `/reportes/inventario?vista=sin_movimiento&dias=7&categoria=${clasif}`)).data;
+  assert.deepEqual(sm.filas.map((f) => f.id_producto), [quieto]);
+  assert.equal(sm.resumen.valor_costo, 60); // 5 piezas × $12 paradas
+  assert.equal(sm.resumen.nunca, 1);
+
+  // 14 vendidas en 7 días = 2 al día; quedan 6 -> alcanzan 3 días; para 30 días hacen falta 60 -> comprar 54
+  const pa = (await api('adm', 'GET', `/reportes/inventario?vista=por_agotarse&dias=7&categoria=${clasif}`)).data;
+  assert.equal(pa.filas.length, 1);
+  const r = pa.filas[0];
+  assert.equal(r.id_producto, rapido);
+  assert.equal(r.diario, 2);
+  assert.equal(r.alcanza, 3);
+  assert.equal(r.sugerido, 54);
+  assert.equal(r.costo_sugerido, 216);
+  assert.equal(pa.resumen.semana, 1);
+
+  for (const vista of ['sin_movimiento', 'por_agotarse']) {
+    const x = await fetch(`${base}/reportes/inventario/exportar?formato=pdf&vista=${vista}`, { headers: { Authorization: `Bearer ${tokens.adm}` } });
+    assert.equal(x.status, 200);
+  }
+});
