@@ -62,7 +62,7 @@ router.delete('/clasificaciones/:id', soloAdmin, m(clasificaciones.eliminar));
 router.get('/clientes', todos, m(clientes.listar));
 router.get('/clientes/codigo/:codigo', todos, m(clientes.porCodigo));
 router.get('/clientes/:id', todos, m(clientes.obtener));
-router.post('/clientes', todos, m(clientes.crear));
+router.post('/clientes', soloAdmin, m(clientes.crear)); // el cajero solo elige cliente; registrar clientes es del administrador
 router.put('/clientes/:id', todos, m(clientes.actualizar));
 router.put('/clientes/:id/estado', soloAdmin, m(clientes.cambiarEstado));
 router.get('/clientes/:id/historial', todos, m(clientes.historial));
