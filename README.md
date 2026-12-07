@@ -131,7 +131,7 @@ El menú es una barra lateral con tres grupos: **Mostrador** (Vender, Cotizacion
 | Mi caja: apertura, entradas/salidas y corte | `corte.html` | Todos (el administrador ve las cajas abiertas y los cortes de toda la papelería) |
 | Reportes de ventas e inventario | `reportes.html` | Administrador |
 | Bitácora | `bitacora.html` | Administrador |
-| Clientes, con su historial de compras | `clientes.html` | Todos (descuento y deshabilitar: admin) |
+| Clientes, con su historial de compras | `clientes.html` | Todos consultan; alta, descuento y deshabilitar: admin |
 | Productos, con su kárdex | `productos.html` | Consulta todos, edición y deshabilitar admin |
 | Compras a proveedores | `compras.html` | Admin |
 | Proveedores, con lo que se les ha comprado | `proveedores.html` | Admin |
@@ -160,7 +160,8 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 | POST / PUT | `/api/productos/:id` · `PUT /api/productos/:id/estado` (habilitar / deshabilitar) · `?estado=deshabilitados\|todos` | Admin |
 | GET | `/api/productos/:id/movimientos` (kárdex) | Todos |
 | PUT / DELETE | `/api/productos/:id/imagen` (foto como data URL, máx. 300 KB) · GET `/api/imagenes/producto/:id?v=` (pública, con caché) | Admin / sin sesión |
-| GET / POST / PUT | `/api/clientes` · `/api/clientes/codigo/:codigo` | Todos (el % solo lo cambia admin) |
+| GET / PUT | `/api/clientes` · `/api/clientes/codigo/:codigo` | Todos (el % solo lo cambia admin) |
+| POST | `/api/clientes` (registrar cliente) | Admin |
 | GET | `/api/clientes/:id/historial` (compras, cotizaciones y lo que más se lleva) | Todos |
 | PUT | `/api/clientes/:id/estado` · `/api/proveedores/:id/estado` · GET `/api/proveedores/:id/compras` | Admin |
 | CRUD | `/api/clasificaciones`, `/api/proveedores` | Admin (consulta de clasificaciones: todos) |

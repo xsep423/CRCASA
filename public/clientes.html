@@ -43,7 +43,7 @@
         if (reg && !form.uso_cfdi.value) form.uso_cfdi.value = USOS.find((u) => u.clave === 'G03').regimenes.includes(reg) ? 'G03' : 'S01';
       }
       Catalogo({
-        contenedor: '#catalogo', endpoint: '/clientes', id: 'id_cliente', nombre: 'cliente', textoNuevo: 'Nuevo cliente',
+        contenedor: '#catalogo', endpoint: '/clientes', id: 'id_cliente', nombre: 'cliente', textoNuevo: 'Nuevo cliente', puedeCrear: ES_ADMIN(),
         placeholder: 'Código, nombre, teléfono o RFC',
         columnas: [
           { campo: 'codigo', titulo: 'Código', formato: (v) => `<code>${esc(v)}</code>` },

@@ -54,7 +54,9 @@ $('lista-clientes').addEventListener('click', (e) => {
   cargarClientePorCodigo(b.dataset.codigo);
 });
 
-$('btn-nuevo-cliente').addEventListener('click', () => { $('form-cliente').reset(); modales.nuevo.show(); });
+// El cajero solo elige el cliente (Cambiar); registrar clientes nuevos lo hace el administrador
+if (ES_ADMIN()) $('btn-nuevo-cliente').addEventListener('click', () => { $('form-cliente').reset(); modales.nuevo.show(); });
+else $('btn-nuevo-cliente').remove();
 $('form-cliente').addEventListener('submit', async (e) => {
   e.preventDefault();
   try {

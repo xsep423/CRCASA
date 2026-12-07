@@ -56,8 +56,9 @@ test('administrador crea productos; capturista no puede', async () => {
   assert.equal(r.data.id_producto, prodA);
 });
 
-test('capturista registra cliente pero no puede asignarle descuento', async () => {
-  const r = await api('capturista', 'POST', '/clientes', { nombre: 'Cliente de prueba', porcentaje_descuento: 50 });
+test('el capturista no registra clientes (solo los elige); el administrador sí y asigna el descuento', async () => {
+  assert.equal((await api('capturista', 'POST', '/clientes', { nombre: 'Cliente de prueba' })).status, 403);
+  const r = await api('administrador', 'POST', '/clientes', { nombre: 'Cliente de prueba', porcentaje_descuento: 0 });
   assert.equal(r.status, 201);
   cliente = (await api('capturista', 'GET', `/clientes/codigo/${r.data.codigo}`)).data;
   assert.equal(Number(cliente.porcentaje_descuento), 0);
