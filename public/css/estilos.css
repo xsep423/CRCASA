@@ -129,3 +129,19 @@ td.col-foto { width: 52px; padding-top: .35rem; padding-bottom: .35rem; }
 .mosaico-foto { width: 100%; height: 96px; border-radius: .45rem; font-size: 2.4rem; }
 .mosaico-nombre { font-size: .85rem; line-height: 1.2; width: 100%; height: 2.4em; overflow: hidden; }
 .mosaico-cant { position: absolute; top: .4rem; right: .4rem; z-index: 1; font-size: .85rem; }
+
+/* Reportes: gráficas hechas con SVG/CSS */
+.grafica svg { width: 100%; height: 250px; display: block; margin-top: .5rem; }
+.g-guia { stroke: #e9ecef; stroke-width: 1; }
+.g-eje { font-size: 11px; fill: #8a949e; }
+.g-barra { fill: var(--crcasa); opacity: .85; }
+.g-barra.g-finde { fill: #9aa7b4; }
+.g-barra:hover { opacity: 1; }
+.g-hora-fila { display: flex; align-items: center; gap: .5rem; font-size: .8rem; margin-top: .3rem; }
+.g-hora-et { width: 3rem; color: #6c757d; text-align: right; }
+.g-hora-barra { flex: 1; background: #f1f3f5; border-radius: 3px; height: 12px; overflow: hidden; }
+.g-hora-barra span { display: block; height: 100%; background: #7fa6cc; border-radius: 3px; }
+.g-hora-barra span.pico { background: var(--crcasa); }
+.g-hora-n { width: 2.2rem; text-align: right; color: #495057; }
+tr.fila-cliente { cursor: pointer; }
+tr.fila-cliente:hover td { background: #eef4fb; }

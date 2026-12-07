@@ -20,17 +20,26 @@
 
     <section id="tab-ventas">
       <div class="card mb-3"><div class="card-body">
+        <div class="d-flex flex-wrap gap-1 mb-2" id="periodos">
+          <span class="small text-muted me-1 align-self-center">Periodo:</span>
+          <button class="btn btn-sm btn-outline-secondary" data-periodo="hoy">Hoy</button>
+          <button class="btn btn-sm btn-outline-secondary" data-periodo="7">Últimos 7 días</button>
+          <button class="btn btn-sm btn-outline-secondary active" data-periodo="mes">Este mes</button>
+          <button class="btn btn-sm btn-outline-secondary" data-periodo="30">Últimos 30 días</button>
+        </div>
         <div class="row g-2 align-items-end">
-          <div class="col-6 col-md-2"><label class="form-label small">Desde</label><input id="desde" type="date" class="form-control form-control-sm"></div>
-          <div class="col-6 col-md-2"><label class="form-label small">Hasta</label><input id="hasta" type="date" class="form-control form-control-sm"></div>
-          <div class="col-md-2"><label class="form-label small">Ver por</label>
+          <div class="col-6 col-md"><label class="form-label small">Desde</label><input id="desde" type="date" class="form-control form-control-sm"></div>
+          <div class="col-6 col-md"><label class="form-label small">Hasta</label><input id="hasta" type="date" class="form-control form-control-sm"></div>
+          <div class="col-6 col-md"><label class="form-label small">Ver por</label>
             <select id="agrupar" class="form-select form-select-sm">
               <option value="categoria">Categoría y producto</option><option value="producto">Producto</option>
-              <option value="dia">Día</option><option value="empleado">Empleado</option><option value="metodo">Forma de pago</option>
+              <option value="cliente">Cliente</option><option value="dia">Día</option><option value="hora">Hora del día</option>
+              <option value="empleado">Empleado</option><option value="metodo">Forma de pago</option>
             </select></div>
-          <div class="col-md-2"><label class="form-label small">Categoría</label><select id="f-categoria" class="form-select form-select-sm"><option value="">Todas</option></select></div>
-          <div class="col-md-2"><label class="form-label small">Empleado</label><select id="f-empleado" class="form-select form-select-sm"><option value="">Todos</option></select></div>
-          <div class="col-md-2"><label class="form-label small">Forma de pago</label><select id="f-metodo" class="form-select form-select-sm"><option value="">Todas</option></select></div>
+          <div class="col-6 col-md"><label class="form-label small">Categoría</label><select id="f-categoria" class="form-select form-select-sm"><option value="">Todas</option></select></div>
+          <div class="col-6 col-md"><label class="form-label small">Empleado</label><select id="f-empleado" class="form-select form-select-sm"><option value="">Todos</option></select></div>
+          <div class="col-6 col-md"><label class="form-label small">Forma de pago</label><select id="f-metodo" class="form-select form-select-sm"><option value="">Todas</option></select></div>
+          <div class="col-12 col-md"><label class="form-label small">Cliente</label><select id="f-cliente" class="form-select form-select-sm"><option value="">Todos</option></select></div>
         </div>
         <div class="d-flex gap-2 mt-2">
           <button class="btn btn-sm btn-primary" id="btn-consultar"><i class="bi bi-search"></i> Consultar</button>
@@ -38,32 +47,54 @@
           <button class="btn btn-sm btn-outline-danger" data-exportar="ventas" data-formato="pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
         </div>
       </div></div>
-      <div class="row g-2 mb-3" id="resumen"></div>
+      <div class="row g-2 mb-1" id="resumen"></div>
+      <p class="small text-muted mb-3" id="comparado"></p>
+
+      <!-- Gráficas: cómo se vendió cada día y en qué horas se vende más -->
+      <div class="row g-3 mb-3">
+        <div class="col-lg-8"><div class="card h-100"><div class="card-body">
+          <div class="d-flex justify-content-between align-items-baseline"><h6 class="mb-0">Ventas por día</h6><small class="text-muted" id="g-dia-nota"></small></div>
+          <div id="g-dia" class="grafica"></div>
+        </div></div></div>
+        <div class="col-lg-4"><div class="card h-100"><div class="card-body">
+          <div class="d-flex justify-content-between align-items-baseline"><h6 class="mb-0">Horas pico</h6><small class="text-muted" id="g-hora-nota"></small></div>
+          <div id="g-hora" class="grafica"></div>
+        </div></div></div>
+      </div>
+
       <div class="card"><div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead class="table-light"><tr><th id="col-grupo">Categoría / producto</th><th class="text-end">Ventas</th><th class="text-end">Piezas</th>
-            <th class="money">Importe</th><th class="text-end">% del total</th><th style="width:22%"></th></tr></thead>
+        <table class="table table-sm mb-0 align-middle">
+          <thead class="table-light" id="t-head"></thead>
           <tbody id="filas"></tbody>
-          <tfoot class="table-light"><tr><th>Total</th><th class="text-end" id="f-ventas"></th><th class="text-end" id="f-piezas"></th><th class="money" id="f-total"></th><th class="text-end">100 %</th><th></th></tr></tfoot>
+          <tfoot class="table-light" id="t-foot"></tfoot>
         </table>
       </div></div>
       <p class="small text-muted mt-2" id="nota"></p>
     </section>
 
     <section id="tab-inventario" class="d-none">
+      <!-- Tres vistas del inventario: lo que hay, lo que no se mueve y lo que se va a acabar -->
+      <div class="btn-group mb-3 vistas-inv" id="i-vistas">
+        <button class="btn btn-outline-primary active" data-vista="existencias"><i class="bi bi-box-seam"></i> Existencias</button>
+        <button class="btn btn-outline-primary" data-vista="sin_movimiento"><i class="bi bi-hourglass-split"></i> Sin movimiento</button>
+        <button class="btn btn-outline-primary" data-vista="por_agotarse"><i class="bi bi-exclamation-triangle"></i> Por agotarse</button>
+      </div>
       <div class="card mb-3"><div class="card-body d-flex flex-wrap gap-3 align-items-end">
         <div><label class="form-label small">Categoría</label><select id="i-categoria" class="form-select form-select-sm"><option value="">Todas</option></select></div>
-        <div class="form-check mb-1"><input class="form-check-input" type="checkbox" id="i-reabastecer"><label class="form-check-label small" for="i-reabastecer">Solo por reabastecer</label></div>
+        <div class="d-none" id="i-dias-caja"><label class="form-label small">Según las ventas de los últimos</label>
+          <select id="i-dias" class="form-select form-select-sm"><option value="7">7 días</option><option value="15">15 días</option>
+            <option value="30" selected>30 días</option><option value="60">60 días</option><option value="90">90 días</option></select></div>
+        <div class="form-check mb-1" id="i-reabastecer-caja"><input class="form-check-input" type="checkbox" id="i-reabastecer"><label class="form-check-label small" for="i-reabastecer">Solo por reabastecer</label></div>
         <div class="ms-auto d-flex gap-2">
           <button class="btn btn-sm btn-outline-success" data-exportar="inventario" data-formato="xlsx"><i class="bi bi-file-earmark-excel"></i> Excel</button>
           <button class="btn btn-sm btn-outline-danger" data-exportar="inventario" data-formato="pdf"><i class="bi bi-file-earmark-pdf"></i> PDF</button>
         </div>
       </div></div>
-      <div class="row g-2 mb-3" id="inv-resumen"></div>
+      <div class="row g-2 mb-2" id="inv-resumen"></div>
+      <p class="small text-muted mb-3" id="inv-explica"></p>
       <div class="card"><div class="table-responsive">
-        <table class="table table-sm mb-0">
-          <thead class="table-light"><tr><th>Código</th><th>Producto</th><th class="text-end">Existencia</th><th class="text-end">Mínimo</th>
-            <th class="money">Costo</th><th class="money">Precio</th><th class="money">Valor a costo</th><th class="money">Valor a precio</th><th></th></tr></thead>
+        <table class="table table-sm mb-0 align-middle">
+          <thead class="table-light" id="inv-head"></thead>
           <tbody id="inv-filas"></tbody>
         </table>
       </div></div>
@@ -74,58 +105,163 @@
   <script>
     requerirSesion(['administrador', 'soporte']);
     const $ = (id) => document.getElementById(id);
-    const COLUMNA = { categoria: 'Categoría / producto', producto: 'Producto', dia: 'Día', empleado: 'Empleado', metodo: 'Forma de pago' };
+    const COLUMNA = { categoria: 'Categoría / producto', producto: 'Producto', dia: 'Día', empleado: 'Empleado', metodo: 'Forma de pago', cliente: 'Cliente', hora: 'Hora del día' };
     const METODOS = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' };
     const pct = (n) => `${Number(n).toFixed(1)} %`;
-    const tarjeta = (t, v) => `<div class="col-6 col-md"><div class="card"><div class="card-body py-2">
-      <div class="small text-muted">${t}</div><div class="fs-5 fw-bold">${v}</div></div></div></div>`;
+    const tarjeta = (t, v, extra = '') => `<div class="col-6 col-md"><div class="card h-100"><div class="card-body py-2">
+      <div class="small text-muted">${t}</div><div class="fs-5 fw-bold">${v}</div>${extra}</div></div></div>`;
     const barra = (n) => `<div class="progress" style="height:8px"><div class="progress-bar" style="width:${Math.min(100, n)}%"></div></div>`;
+    const textoHora = (h) => `${h}:00 – ${h + 1}:00`;
+    // Flecha de cambio contra el periodo anterior; "bueno" dice si subir es bueno (ventas) o malo (canceladas)
+    function cambio(actual, antes, bueno = true) {
+      if (!antes) return actual ? '<div class="small text-muted">sin datos para comparar</div>' : '';
+      const p = ((actual - antes) / antes) * 100;
+      if (Math.abs(p) < 0.05) return '<div class="small text-muted">= igual que antes</div>';
+      const sube = p > 0;
+      const color = sube === bueno ? 'text-success' : 'text-danger';
+      const texto = p >= 1000 ? `${(actual / antes).toFixed(0)} veces más` : `${Math.abs(p).toFixed(1)} %`;
+      return `<div class="small ${color}"><i class="bi bi-caret-${sube ? 'up' : 'down'}-fill"></i> ${texto}</div>`;
+    }
 
     const hoy = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+    const menosDias = (n) => { const d = new Date(`${hoy}T12:00:00`); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
     $('desde').value = hoy.slice(0, 8) + '01';
     $('hasta').value = hoy;
+    // Botones de periodo rápido
+    $('periodos').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-periodo]');
+      if (!b) return;
+      const p = b.dataset.periodo;
+      $('hasta').value = hoy;
+      $('desde').value = p === 'hoy' ? hoy : p === 'mes' ? hoy.slice(0, 8) + '01' : menosDias(Number(p) - 1);
+      $('periodos').querySelectorAll('[data-periodo]').forEach((x) => x.classList.toggle('active', x === b));
+      consultar();
+    });
+    ['desde', 'hasta'].forEach((id) => $(id).addEventListener('change', () =>
+      $('periodos').querySelectorAll('[data-periodo]').forEach((x) => x.classList.remove('active'))));
 
     function filtrosVentas() {
       const q = new URLSearchParams({ desde: $('desde').value, hasta: $('hasta').value, agrupar: $('agrupar').value });
       if ($('f-categoria').value) q.set('categoria', $('f-categoria').value);
       if ($('f-empleado').value) q.set('empleado', $('f-empleado').value);
       if ($('f-metodo').value) q.set('metodo', $('f-metodo').value);
+      if ($('f-cliente').value) q.set('cliente', $('f-cliente').value);
       return q;
+    }
+
+    // ---------- Gráficas (SVG hecho a mano, sin librerías) ----------
+    const corto = (n) => n >= 1000 ? `$${(n / 1000).toFixed(n >= 10000 ? 0 : 1)}k` : `$${Math.round(n)}`;
+    function graficaDias(serie) {
+      const W = 720, H = 200, iz = 44, ab = 22, ar = 10, de = 8;
+      const max = Math.max(...serie.map((x) => x.total), 1);
+      const ancho = (W - iz - de) / serie.length;
+      const anchoBarra = Math.min(ancho * 0.7, 46); // con pocos días las barras no se vuelven bloques
+      const y = (v) => ar + (H - ar - ab) * (1 - v / max);
+      const cada = Math.ceil(serie.length / 10); // etiquetas sin encimarse
+      const lineas = [0, 0.5, 1].map((k) => `<line x1="${iz}" x2="${W - de}" y1="${y(max * k)}" y2="${y(max * k)}" class="g-guia"/>
+        <text x="${iz - 6}" y="${y(max * k) + 4}" text-anchor="end" class="g-eje">${corto(max * k)}</text>`).join('');
+      const barras = serie.map((x, i) => {
+        const h = (H - ar - ab) * (x.total / max);
+        const finde = [0, 6].includes(new Date(`${x.dia}T12:00:00`).getDay());
+        return `<g><title>${fechaCorta(x.dia)}: ${dinero(x.total)} en ${x.ventas} venta${x.ventas === 1 ? '' : 's'}</title>
+          <rect x="${iz + i * ancho + (ancho - anchoBarra) / 2}" y="${y(x.total)}" width="${anchoBarra}" height="${Math.max(h, x.total ? 1 : 0)}" rx="2" class="${finde ? 'g-barra g-finde' : 'g-barra'}"/>
+          ${i % cada === 0 ? `<text x="${iz + i * ancho + ancho / 2}" y="${H - 6}" text-anchor="middle" class="g-eje">${x.dia.slice(8)}/${x.dia.slice(5, 7)}</text>` : ''}</g>`;
+      }).join('');
+      $('g-dia').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">${lineas}${barras}</svg>`;
+      const mejor = serie.reduce((a, b) => (b.total > a.total ? b : a), serie[0]);
+      $('g-dia-nota').textContent = mejor && mejor.total ? `Mejor día: ${fechaCorta(mejor.dia)} (${dinero(mejor.total)}) · fines de semana en gris` : '';
+    }
+    function graficaHoras(serie) {
+      if (!serie.length) { $('g-hora').innerHTML = '<p class="text-muted small mt-3">Sin ventas</p>'; $('g-hora-nota').textContent = ''; return; }
+      const desde = Math.min(...serie.map((x) => x.hora)), hasta = Math.max(...serie.map((x) => x.hora));
+      const horas = [];
+      for (let h = desde; h <= hasta; h++) horas.push(serie.find((x) => x.hora === h) || { hora: h, ventas: 0, total: 0 });
+      const max = Math.max(...horas.map((x) => x.ventas), 1);
+      const pico = horas.reduce((a, b) => (b.ventas > a.ventas ? b : a));
+      $('g-hora').innerHTML = horas.map((x) => `<div class="g-hora-fila" title="${textoHora(x.hora)}: ${x.ventas} ventas · ${dinero(x.total)}">
+          <span class="g-hora-et">${x.hora}:00</span>
+          <span class="g-hora-barra"><span style="width:${(x.ventas / max) * 100}%" class="${x === pico ? 'pico' : ''}"></span></span>
+          <span class="g-hora-n">${x.ventas}</span></div>`).join('');
+      $('g-hora-nota').textContent = `Más ventas: ${textoHora(pico.hora)}`;
     }
 
     async function consultar() {
       try {
         const d = await API.get('/reportes/ventas?' + filtrosVentas());
-        const r = d.resumen;
-        $('resumen').innerHTML = tarjeta('Ventas', r.ventas) + tarjeta('Piezas', r.piezas) + tarjeta('Vendido', dinero(r.total))
-          + tarjeta('Descuentos', dinero(r.descuentos)) + tarjeta('Canceladas', r.canceladas);
-        $('col-grupo').textContent = COLUMNA[d.agrupar];
-        const fila = (nombre, x, clase = '') => `<tr class="${clase}"><td>${nombre}</td><td class="text-end">${x.ventas}</td>
-          <td class="text-end">${x.piezas}</td><td class="money">${dinero(x.total)}</td><td class="text-end">${pct(x.porcentaje)}</td><td>${barra(x.porcentaje)}</td></tr>`;
+        const r = d.resumen, a = d.anterior;
+        $('resumen').innerHTML = tarjeta('Ventas', r.ventas, cambio(r.ventas, a.ventas)) + tarjeta('Piezas', r.piezas, cambio(r.piezas, a.piezas))
+          + tarjeta('Vendido', dinero(r.total), cambio(r.total, a.total)) + tarjeta('Ticket promedio', dinero(r.promedio), cambio(r.promedio, a.promedio))
+          + tarjeta('Descuentos', dinero(r.descuentos)) + tarjeta('Canceladas', r.canceladas, cambio(r.canceladas, a.canceladas, false));
+        $('comparado').innerHTML = `<i class="bi bi-arrow-left-right"></i> Las flechas comparan contra ${a.desde === a.hasta
+          ? `el mismo día de la semana pasada (${fechaCorta(a.desde)})`
+          : `el periodo anterior del mismo tamaño (${fechaCorta(a.desde)} al ${fechaCorta(a.hasta)})`}: ${dinero(a.total)} en ${a.ventas} ventas.`;
+        graficaDias(d.serieDia);
+        graficaHoras(d.serieHora);
+
+        const porCliente = d.agrupar === 'cliente';
+        $('t-head').innerHTML = `<tr><th>${COLUMNA[d.agrupar]}</th><th class="text-end">${porCliente ? 'Compras' : 'Ventas'}</th><th class="text-end">Piezas</th>
+          <th class="money">Importe</th>${porCliente ? '<th class="money">Ticket prom.</th><th class="money">Descuento</th><th>Última compra</th>' : ''}
+          <th class="text-end">% del total</th><th style="width:${porCliente ? 14 : 22}%"></th></tr>`;
+        const fila = (nombre, x, clase = '', attrs = '') => `<tr class="${clase}" ${attrs}><td>${nombre}</td><td class="text-end">${x.ventas}</td>
+          <td class="text-end">${x.piezas}</td><td class="money">${dinero(x.total)}</td>
+          ${porCliente ? `<td class="money">${dinero(x.promedio)}</td><td class="money">${dinero(x.descuento)}</td><td>${fechaCorta(x.ultima)}</td>` : ''}
+          <td class="text-end">${pct(x.porcentaje)}</td><td>${barra(x.porcentaje)}</td></tr>`;
         if (d.agrupar === 'categoria') {
           $('filas').innerHTML = d.categorias.map((c) =>
             fila(`<strong>${esc(c.categoria)}</strong> <small class="text-muted">(${c.productos.length} producto${c.productos.length === 1 ? '' : 's'})</small>`, c, 'table-primary fw-bold')
             + c.productos.map((p) => fila(`<span class="ps-3 d-inline-block"><code>${esc(p.codigo)}</code> ${esc(p.nombre)}</span>`, p)).join('')).join('');
+        } else if (porCliente) {
+          // Al tocar un cliente se abre su historial (el mismo que en Clientes)
+          // Medallas a los 3 mejores clientes registrados ("Público en general" no es un cliente)
+          const top = d.filas.filter((x) => !x.grupo.startsWith('PG ·')).slice(0, 3);
+          $('filas').innerHTML = d.filas.map((x) => fila(`<span class="text-primary"><i class="bi bi-clock-history"></i> ${top.includes(x) ? ['🥇', '🥈', '🥉'][top.indexOf(x)] + ' ' : ''}${esc(x.grupo)}</span>`,
+            x, 'fila-cliente', `data-cliente="${x.id_cliente}" title="Ver el historial de compras"`)).join('');
         } else {
-          const nombre = (g) => d.agrupar === 'dia' ? fechaCorta(g) : d.agrupar === 'metodo' ? METODOS[g] || g : esc(g);
+          const nombre = (g) => d.agrupar === 'dia' ? fechaCorta(g) : d.agrupar === 'metodo' ? METODOS[g] || g : d.agrupar === 'hora' ? textoHora(Number(g)) : esc(g);
           $('filas').innerHTML = d.filas.map((x) => fila(nombre(x.grupo), x)).join('');
         }
-        if (!$('filas').innerHTML) $('filas').innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Sin ventas con esos filtros</td></tr>';
-        $('f-ventas').textContent = r.ventas;
-        $('f-piezas').textContent = r.piezas;
-        $('f-total').textContent = dinero(r.total);
-        $('nota').textContent = d.porProducto
-          ? 'El importe de cada producto ya lleva aplicado el descuento de su venta. Una venta con productos de varias categorías cuenta en cada una.'
-          : 'No incluye ventas canceladas.';
+        const cols = porCliente ? 9 : 6;
+        if (!$('filas').innerHTML) $('filas').innerHTML = `<tr><td colspan="${cols}" class="text-center text-muted py-4">Sin ventas con esos filtros</td></tr>`;
+        $('t-foot').innerHTML = `<tr><th>Total</th><th class="text-end">${r.ventas}</th><th class="text-end">${r.piezas}</th><th class="money">${dinero(r.total)}</th>
+          ${porCliente ? `<th class="money">${dinero(r.promedio)}</th><th class="money">${dinero(r.descuentos)}</th><th></th>` : ''}<th class="text-end">100 %</th><th></th></tr>`;
+        $('nota').textContent = porCliente
+          ? 'Toca un cliente para ver su historial: sus ventas, cotizaciones y lo que más se lleva. "Público en general" agrupa las ventas sin cliente registrado.'
+          : d.porProducto
+            ? 'El importe de cada producto ya lleva aplicado el descuento de su venta. Una venta con productos de varias categorías cuenta en cada una.'
+            : 'No incluye ventas canceladas.';
       } catch (err) { avisarError(err); }
     }
+    $('filas').addEventListener('click', (e) => {
+      const f = e.target.closest('[data-cliente]');
+      if (f) verHistorialCliente(f.dataset.cliente).catch(avisarError);
+    });
+
+    let vistaInv = 'existencias';
+    function filtrosInventario() {
+      const q = new URLSearchParams({ vista: vistaInv });
+      if ($('i-categoria').value) q.set('categoria', $('i-categoria').value);
+      if (vistaInv === 'existencias' && $('i-reabastecer').checked) q.set('reabastecer', '1');
+      if (vistaInv !== 'existencias') q.set('dias', $('i-dias').value);
+      return q;
+    }
+    $('i-vistas').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-vista]');
+      if (!b) return;
+      vistaInv = b.dataset.vista;
+      $('i-vistas').querySelectorAll('[data-vista]').forEach((x) => x.classList.toggle('active', x === b));
+      $('i-dias-caja').classList.toggle('d-none', vistaInv === 'existencias');
+      $('i-reabastecer-caja').classList.toggle('d-none', vistaInv !== 'existencias');
+      inventario();
+    });
 
     async function inventario() {
       try {
-        const q = new URLSearchParams();
-        if ($('i-categoria').value) q.set('categoria', $('i-categoria').value);
-        if ($('i-reabastecer').checked) q.set('reabastecer', '1');
-        const d = await API.get('/reportes/inventario?' + q);
+        const d = await API.get('/reportes/inventario?' + filtrosInventario());
+        if (d.vista === 'sin_movimiento') return pintarSinMovimiento(d);
+        if (d.vista === 'por_agotarse') return pintarPorAgotarse(d);
+        $('inv-explica').textContent = 'Existencias al día de hoy. En rojo, los productos en o debajo de su existencia mínima.';
+        $('inv-head').innerHTML = `<tr><th>Código</th><th>Producto</th><th class="text-end">Existencia</th><th class="text-end">Mínimo</th>
+            <th class="money">Costo</th><th class="money">Precio</th><th class="money">Valor a costo</th><th class="money">Valor a precio</th><th></th></tr>`;
         $('inv-resumen').innerHTML = tarjeta('Productos', d.resumen.productos) + tarjeta('Piezas', d.resumen.piezas)
           + tarjeta('Valor a costo', dinero(d.resumen.valor_costo)) + tarjeta('Valor a precio de venta', dinero(d.resumen.valor_venta))
           + tarjeta('Por reabastecer', d.resumen.por_reabastecer);
@@ -141,6 +277,45 @@
       } catch (err) { avisarError(err); }
     }
 
+    // Lo que no se vendió en el periodo: dinero que está parado en el anaquel
+    function pintarSinMovimiento(d) {
+      const r = d.resumen;
+      $('inv-explica').innerHTML = `Productos con existencia que <strong>no se vendieron</strong> del ${fechaCorta(d.desde)} al ${fechaCorta(d.hasta)},
+        ordenados por el dinero que tienen parado. Conviene ponerlos en promoción, exhibirlos mejor o dejar de comprarlos.`;
+      $('inv-resumen').innerHTML = tarjeta('Productos sin venderse', r.productos) + tarjeta('Piezas en el anaquel', r.piezas)
+        + tarjeta('Dinero parado (a costo)', `<span class="text-danger">${dinero(r.valor_costo)}</span>`)
+        + tarjeta('Valor a precio de venta', dinero(r.valor_venta)) + tarjeta('Nunca se han vendido', r.nunca);
+      const max = Math.max(...d.filas.map((x) => Number(x.valor_costo)), 1);
+      $('inv-head').innerHTML = `<tr><th></th><th>Código</th><th>Producto</th><th>Categoría</th><th class="text-end">Existencia</th>
+        <th class="money">Dinero parado</th><th style="width:16%"></th><th>Última venta</th></tr>`;
+      $('inv-filas').innerHTML = d.filas.map((p) => `<tr><td class="col-foto">${fotoProducto(p, 'chica')}</td><td><code>${esc(p.codigo)}</code></td>
+          <td>${esc(p.nombre)}</td><td class="text-muted">${esc(p.categoria)}</td><td class="text-end">${p.existencia}</td>
+          <td class="money fw-semibold">${dinero(p.valor_costo)}</td><td>${barra((Number(p.valor_costo) / max) * 100)}</td>
+          <td>${p.ultima_venta ? `${fechaCorta(p.ultima_venta)} <small class="text-muted">(hace ${p.dias_sin_vender} días)</small>` : '<span class="badge text-bg-secondary">Nunca</span>'}</td></tr>`).join('')
+        || `<tr><td colspan="8" class="text-center text-success py-4"><i class="bi bi-check-circle"></i> Todos los productos con existencia se vendieron en el periodo</td></tr>`;
+    }
+
+    // Lo que se va a acabar al ritmo de venta del periodo, con la compra sugerida
+    function pintarPorAgotarse(d) {
+      const r = d.resumen;
+      $('inv-explica').innerHTML = `Según lo que se vendió del ${fechaCorta(d.desde)} al ${fechaCorta(d.hasta)}: cuántos días alcanza la existencia de cada producto
+        (solo los que se acaban en menos de ${d.cobertura} días). <strong>Comprar</strong> es lo que hace falta para tener existencia para ${d.cobertura} días.`;
+      $('inv-resumen').innerHTML = tarjeta('Por agotarse', r.productos) + tarjeta('Ya agotados', `<span class="${r.agotados ? 'text-danger' : ''}">${r.agotados}</span>`)
+        + tarjeta('Se acaban en 7 días o menos', `<span class="${r.semana ? 'text-warning-emphasis' : ''}">${r.semana}</span>`)
+        + tarjeta('Piezas a comprar', r.piezas_sugeridas) + tarjeta('Compra sugerida (a costo)', dinero(r.costo_sugerido));
+      const semaforo = (p) => p.existencia <= 0 ? '<span class="badge text-bg-danger">Agotado</span>'
+        : p.alcanza <= 7 ? `<span class="badge text-bg-warning">${p.alcanza} día${p.alcanza === 1 ? '' : 's'}</span>`
+          : `<span class="badge text-bg-light border">${p.alcanza} días</span>`;
+      $('inv-head').innerHTML = `<tr><th></th><th>Código</th><th>Producto</th><th class="text-end">Existencia</th><th class="text-end">Vende al día</th>
+        <th>Alcanza</th><th>Se acaba</th><th class="text-end">Comprar</th><th class="money">Costo</th></tr>`;
+      $('inv-filas').innerHTML = d.filas.map((p) => `<tr class="${p.existencia <= 0 ? 'table-danger' : ''}"><td class="col-foto">${fotoProducto(p, 'chica')}</td>
+          <td><code>${esc(p.codigo)}</code></td><td>${esc(p.nombre)}</td><td class="text-end">${p.existencia}</td>
+          <td class="text-end">${p.diario.toFixed(1)} pzas</td><td>${semaforo(p)}</td>
+          <td>${p.existencia <= 0 ? '—' : fechaCorta(p.se_acaba)}</td><td class="text-end fw-semibold">${p.sugerido}</td>
+          <td class="money">${dinero(p.costo_sugerido)}</td></tr>`).join('')
+        || `<tr><td colspan="9" class="text-center text-success py-4"><i class="bi bi-check-circle"></i> Ningún producto se acaba en los próximos ${d.cobertura} días</td></tr>`;
+    }
+
     // Pestañas
     document.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
       document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('active', x === b));
@@ -153,11 +328,7 @@
     document.querySelectorAll('[data-exportar]').forEach((b) => b.addEventListener('click', async () => {
       let q;
       if (b.dataset.exportar === 'ventas') q = filtrosVentas();
-      else {
-        q = new URLSearchParams();
-        if ($('i-categoria').value) q.set('categoria', $('i-categoria').value);
-        if ($('i-reabastecer').checked) q.set('reabastecer', '1');
-      }
+      else q = filtrosInventario();
       q.set('formato', b.dataset.formato);
       const original = b.innerHTML;
       b.disabled = true;
@@ -167,8 +338,8 @@
     }));
 
     $('btn-consultar').addEventListener('click', consultar);
-    ['agrupar', 'f-categoria', 'f-empleado', 'f-metodo'].forEach((id) => $(id).addEventListener('change', consultar));
-    ['i-categoria', 'i-reabastecer'].forEach((id) => $(id).addEventListener('change', inventario));
+    ['agrupar', 'f-categoria', 'f-empleado', 'f-metodo', 'f-cliente'].forEach((id) => $(id).addEventListener('change', consultar));
+    ['i-categoria', 'i-reabastecer', 'i-dias'].forEach((id) => $(id).addEventListener('change', inventario));
 
     (async () => {
       try {
@@ -177,6 +348,7 @@
         $('f-categoria').insertAdjacentHTML('beforeend', opciones(op.categorias));
         $('i-categoria').insertAdjacentHTML('beforeend', opciones(op.categorias));
         $('f-empleado').insertAdjacentHTML('beforeend', opciones(op.empleados));
+        $('f-cliente').insertAdjacentHTML('beforeend', opciones(op.clientes));
         $('f-metodo').insertAdjacentHTML('beforeend', Object.entries(op.metodos).map(([k, v]) => `<option value="${k}">${v}</option>`).join(''));
       } catch (err) { avisarError(err); }
       consultar();

@@ -264,3 +264,76 @@ test('foto del producto: el administrador la sube y la quita; se ve sin sesión 
   assert.equal((await fetch(`${base}/imagenes/producto/${prod}`)).status, 404);
   assert.equal((await api('adm', 'GET', '/productos')).data.find((x) => x.id_producto === prod).imagen_v, null);
 });
+
+test('reportes: ver por cliente (con su ticket promedio) y por hora, filtro de cliente, comparación y gráficas', async () => {
+  const cli = (await api('adm', 'POST', '/clientes', { nombre: `Cliente reporte ${s}`, porcentaje_descuento: 10 })).data.id;
+  await api('caj', 'POST', '/ventas', { id_cliente: cli, partidas: [{ id_producto: prod, cantidad: 2 }] }); // 100 - 10 % = 90
+  await api('caj', 'POST', '/ventas', { id_cliente: cli, partidas: [{ id_producto: prod, cantidad: 1 }] }); // 50 - 10 % = 45
+  const q = 'desde=2026-01-01&hasta=2099-12-31';
+  const r = (await api('adm', 'GET', `/reportes/ventas?agrupar=cliente&${q}`)).data;
+  const fila = r.filas.find((x) => x.id_cliente === cli);
+  assert.equal(Number(fila.ventas), 2);
+  assert.equal(Number(fila.total), 135);
+  assert.equal(fila.promedio, 67.5);
+  assert.equal(Number(fila.descuento), 15);
+  assert.match(fila.ultima, /^\d{4}-\d{2}-\d{2}$/);
+
+  // Filtro por cliente: solo sus ventas
+  const solo = (await api('adm', 'GET', `/reportes/ventas?agrupar=producto&cliente=${cli}&${q}`)).data;
+  assert.equal(solo.resumen.ventas, 2);
+  assert.equal(solo.resumen.total, 135);
+  assert.equal(solo.resumen.promedio, 67.5);
+  assert.ok(solo.filtros.some((t) => t.startsWith('cliente:')));
+  assert.equal((await api('adm', 'GET', `/reportes/ventas?cliente=999999&${q}`)).status, 400);
+
+  // Por hora: horas de 0 a 23 y la suma cuadra con el total
+  const h = (await api('adm', 'GET', `/reportes/ventas?agrupar=hora&${q}`)).data;
+  assert.ok(h.filas.every((x) => x.grupo >= 0 && x.grupo <= 23));
+  assert.equal(Math.round(h.filas.reduce((a, x) => a + Number(x.total), 0) * 100) / 100, h.resumen.total);
+
+  // Periodo anterior del mismo tamaño y serie diaria con todos los días
+  const d = (await api('adm', 'GET', '/reportes/ventas?desde=2026-03-10&hasta=2026-03-16')).data;
+  assert.equal(d.anterior.desde, '2026-03-03');
+  assert.equal(d.anterior.hasta, '2026-03-09');
+  assert.equal(d.serieDia.length, 7);
+  assert.equal(d.serieDia[0].dia, '2026-03-10');
+
+  const x = await fetch(`${base}/reportes/ventas/exportar?formato=xlsx&agrupar=cliente&${q}`, { headers: { Authorization: `Bearer ${tokens.adm}` } });
+  assert.equal(x.status, 200);
+  assert.equal(Buffer.from(await x.arrayBuffer()).subarray(0, 2).toString(), 'PK'); // .xlsx es un ZIP
+});
+
+test('reportes: un solo día se compara con el mismo día de la semana pasada', async () => {
+  const d = (await api('adm', 'GET', '/reportes/ventas?desde=2026-12-07&hasta=2026-12-07')).data;
+  assert.equal(d.anterior.desde, '2026-11-30');
+  assert.equal(d.anterior.hasta, '2026-11-30');
+});
+
+test('inventario: productos sin movimiento (dinero parado) y por agotarse (días que alcanza y compra sugerida)', async () => {
+  const clasif = (await api('adm', 'POST', '/clasificaciones', { nombre: `Rotación ${s}` })).data.id;
+  const quieto = (await api('adm', 'POST', '/productos', { codigo: `RQ-${s}`, nombre: 'Producto quieto', precio_venta: 30, costo: 12, existencia: 5, existencia_minima: 1, id_clasificacion: clasif })).data.id;
+  const rapido = (await api('adm', 'POST', '/productos', { codigo: `RR-${s}`, nombre: 'Producto rápido', precio_venta: 10, costo: 4, existencia: 20, existencia_minima: 1, id_clasificacion: clasif })).data.id;
+  const v = await api('caj', 'POST', '/ventas', { id_cliente: pg, partidas: [{ id_producto: rapido, cantidad: 14 }] });
+  assert.equal(v.status, 201, JSON.stringify(v.data));
+
+  const sm = (await api('adm', 'GET', `/reportes/inventario?vista=sin_movimiento&dias=7&categoria=${clasif}`)).data;
+  assert.deepEqual(sm.filas.map((f) => f.id_producto), [quieto]);
+  assert.equal(sm.resumen.valor_costo, 60); // 5 piezas × $12 paradas
+  assert.equal(sm.resumen.nunca, 1);
+
+  // 14 vendidas en 7 días = 2 al día; quedan 6 -> alcanzan 3 días; para 30 días hacen falta 60 -> comprar 54
+  const pa = (await api('adm', 'GET', `/reportes/inventario?vista=por_agotarse&dias=7&categoria=${clasif}`)).data;
+  assert.equal(pa.filas.length, 1);
+  const r = pa.filas[0];
+  assert.equal(r.id_producto, rapido);
+  assert.equal(r.diario, 2);
+  assert.equal(r.alcanza, 3);
+  assert.equal(r.sugerido, 54);
+  assert.equal(r.costo_sugerido, 216);
+  assert.equal(pa.resumen.semana, 1);
+
+  for (const vista of ['sin_movimiento', 'por_agotarse']) {
+    const x = await fetch(`${base}/reportes/inventario/exportar?formato=pdf&vista=${vista}`, { headers: { Authorization: `Bearer ${tokens.adm}` } });
+    assert.equal(x.status, 200);
+  }
+});
