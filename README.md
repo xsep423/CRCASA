@@ -147,6 +147,8 @@ El menú es una barra lateral con tres grupos: **Mostrador** (Vender, Cotizacion
 
 Los 112 productos del catálogo de prueba traen **fotos reales** en `database/fotos/<código>.webp` (de Wikimedia Commons, con licencia libre; autores y licencias en [`database/fotos/CREDITOS.md`](database/fotos/CREDITOS.md)). `npm run cargar-bd` y `npm run simular` las ponen solas; para ponerlas en una base que ya existe sin tocar nada más: `npm run cargar-fotos` (o `-- --env .env.tidb` para la nube). Solo se ponen a productos **sin foto**, así que no borran las que el administrador tomó con el celular; `--reemplazar` las cambia todas.
 
+**Reportes de ventas.** Botones de periodo rápido (hoy, 7 días, este mes, 30 días) y filtros por categoría, empleado, forma de pago y **cliente**. Arriba: ventas, piezas, vendido, **ticket promedio**, descuentos y canceladas, cada uno con una flecha que lo compara contra el periodo anterior del mismo tamaño (un solo día se compara con el mismo día de la semana pasada). Debajo, la gráfica de **ventas por día** (fines de semana en gris) y la de **horas pico**. La tabla se puede ver por categoría y producto, producto, **cliente** (compras, ticket promedio, descuento que se le dio y última compra; al tocarlo se abre su historial), día, **hora del día**, empleado o forma de pago. Todo se descarga en Excel o PDF con los mismos filtros.
+
 **Nada que aparezca en reportes se borra.** Productos, clientes y proveedores se *deshabilitan*: dejan de aparecer para vender, cotizar o comprar, pero sus ventas, compras y kárdex se conservan, y el administrador los puede volver a habilitar (filtro *Activos / Deshabilitados / Todos*). Una clasificación solo se puede eliminar si nunca tuvo productos.
 
 ## API
@@ -183,7 +185,7 @@ Todo requiere `Authorization: Bearer <token>` excepto el login.
 | GET / POST | `/api/cortes` | Todos (el capturista ve los suyos) |
 | GET / PUT | `/api/configuracion` | Consulta todos, cambio admin |
 | GET | `/api/resumen` | Admin |
-| GET | `/api/reportes/ventas` · `/api/reportes/inventario` · `/api/bitacora` (y `/exportar?formato=xlsx\|pdf`) | Admin |
+| GET | `/api/reportes/ventas?agrupar=categoria\|producto\|cliente\|dia\|hora\|empleado\|metodo&cliente=` · `/api/reportes/inventario` · `/api/bitacora` (y `/exportar?formato=xlsx\|pdf`) | Admin |
 | GET / POST / PUT | `/api/usuarios` | Soporte |
 
 ## Limitaciones
